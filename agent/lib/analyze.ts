@@ -1,0 +1,71 @@
+import { z } from "zod";
+import { flamingoModel } from "./model";
+
+export const analysisSchema = z.object({
+  mistakes: z
+    .array(
+      z.object({
+        original: z.string().describe("The learner's wrong phrase or sentence, verbatim."),
+        correction: z.string().describe("The natural correct English version."),
+        category: z.enum([
+          "verb-tense",
+          "grammar",
+          "word-choice",
+          "preposition",
+          "article",
+          "word-order",
+          "spanish-calque",
+          "pronunciation",
+          "other",
+        ]),
+        explanation: z.string().describe("One short sentence explaining the rule, in neutral Spanish."),
+      }),
+    )
+    .describe("Real mistakes only. Empty if the English was correct."),
+  vocab: z
+    .array(
+      z.object({
+        term: z.string().describe("English word or expression."),
+        meaning: z.string().describe("Meaning in Spanish."),
+        example: z.string().describe("Short example sentence in English."),
+      }),
+    )
+    .describe("New English expressions the tutor taught in its reply (e.g. after 'how do you say...'). Empty if none."),
+  facts: z
+    .array(z.string())
+    .describe(
+      "Stable personal facts the LEARNER shared about themselves (name, job, city, goals, hobbies, " +
+        "upcoming plans), each as a short English sentence like 'Her name is Ana'. Empty if none.",
+    ),
+});
+
+export type Analysis = z.infer<typeof analysisSchema>;
+
+const SYSTEM = `You analyze one exchange between an English learner (native Spanish speaker from Argentina) and their tutor.
+The learner's text comes from speech recognition: ignore punctuation, capitalization and filler words.
+
+mistakes: the learner's real ENGLISH mistakes only (grammar, verb tense, word choice, prepositions, articles,
+word order, literal translations from Spanish). Words or sentences the learner said IN SPANISH are never
+mistakes: they are questions like "how do you say...". If the English was correct, return an empty list.
+
+vocab: only expressions the TUTOR explicitly taught as an answer or a correction (for example after
+"how do you say..."). Not every phrase the tutor used. The meaning MUST be written in neutral Spanish (no regional slang).
+
+facts: personal facts the learner shared (name, job, goals, interests, plans). Use "they" unless the
+learner's own words make their pronouns clear.`;
+
+/** Structured error analysis of one learner turn. Runs on the same free model as Flamingo. */
+export async function analyzeTurn(learner: string, tutor: string, signal?: AbortSignal): Promise<Analysis> {
+  const { generateText, Output } = await import("ai");
+  const { model } = flamingoModel();
+  const { output } = await generateText({
+    model,
+    output: Output.object({ schema: analysisSchema }),
+    // "/no_think" turns off qwen3's slow thinking mode; other models ignore it.
+    system: `${SYSTEM}\n/no_think`,
+    prompt: `LEARNER: ${learner}\n\nTUTOR: ${tutor}`,
+    abortSignal: signal,
+    temperature: 0,
+  });
+  return output;
+}

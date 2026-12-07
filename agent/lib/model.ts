@@ -2,12 +2,12 @@ import { createGoogleGenerativeAI } from "@ai-sdk/google";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 
 /**
- * Picks the brain from COACH_MODEL_PROVIDER:
+ * Picks the brain from FLAMINGO_MODEL_PROVIDER:
  * - "ollama" (default): local, free and unlimited. Vercel can't reach your PC, so not for deploy.
  * - "gemini": Google's free tier. Used for the deployed version.
  */
-export function coachModel() {
-  const provider = process.env.COACH_MODEL_PROVIDER ?? (process.env.VERCEL ? "gemini" : "ollama");
+export function flamingoModel() {
+  const provider = process.env.FLAMINGO_MODEL_PROVIDER ?? (process.env.VERCEL ? "gemini" : "ollama");
 
   if (provider === "gemini") {
     const google = createGoogleGenerativeAI({
@@ -23,9 +23,13 @@ export function coachModel() {
     name: "ollama",
     baseURL: process.env.OLLAMA_BASE_URL ?? "http://localhost:11434/v1",
     includeUsage: true,
+    // Ollama enforces JSON schemas natively (used by the progress analysis hook).
+    supportsStructuredOutputs: true,
   });
   return {
     model: ollama(process.env.OLLAMA_MODEL ?? "qwen3:8b"),
+    // qwen3 "thinks" before answering by default; for a spoken chat, speed matters more.
+    reasoning: "none" as const,
     // Must match OLLAMA_CONTEXT_LENGTH, which scripts/start-ollama.ps1 sets.
     // 16K fits next to qwen3:8b in an 8 GB GPU (with q8_0 KV cache); eve compacts beyond it.
     modelContextWindowTokens: 16_384,

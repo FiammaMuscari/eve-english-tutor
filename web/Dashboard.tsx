@@ -1,21 +1,26 @@
 import { useEffect, useState } from "react";
+import { CapybaraArt, FlamingoArt, SlothArt, ToucanArt } from "./art";
 
-type Mistake = { id: string; at: string; original: string; correction: string; category: string; explanation: string };
+type Mistake = { id: string; original: string; correction: string; category: string; explanation: string };
 type Vocab = { id: string; term: string; meaning: string; example: string };
-type Challenge = { date: string; title: string; task: string; focus: string; completed: boolean };
-type Plan = { weekOf: string; goals: string[]; days: { day: string; focus: string; activity: string }[]; notes: string };
-type Session = { at: string; topic: string; didWell: string; toPractice: string; newExpression: string; estimatedLevel?: string };
+type Challenge = { title: string; task: string; focus: string; completed: boolean };
+type Plan = { goals: string[]; days: { day: string; focus: string; activity: string }[]; notes: string };
 
 type Progress = {
   totals: { mistakes: number; vocab: number; sessions: number; practiceDays: number };
   streakDays: number;
+  level: number;
+  cefr: string;
+  xp: number;
+  nextLevelXp: number;
+  levelProgress: number;
   topCategories: { category: string; count: number }[];
   recentMistakes: Mistake[];
   vocab: Vocab[];
+  hardWords: { word: string; count: number }[];
   practiceDays: string[];
   todaysChallenge: Challenge | null;
   currentPlan: Plan | null;
-  lastSession: Session | null;
 };
 
 const LABELS: Record<string, string> = {
@@ -30,12 +35,11 @@ const LABELS: Record<string, string> = {
   other: "Other",
 };
 
-function last28Days() {
+function lastDays(n: number) {
   const days: string[] = [];
-  const d = new Date();
-  for (let i = 27; i >= 0; i--) {
-    const x = new Date(d);
-    x.setDate(d.getDate() - i);
+  for (let i = n - 1; i >= 0; i--) {
+    const x = new Date();
+    x.setDate(x.getDate() - i);
     days.push(new Intl.DateTimeFormat("en-CA").format(x));
   }
   return days;
@@ -48,9 +52,10 @@ export function Dashboard() {
 
   async function load() {
     try {
-      const res = await fetch("/eve/v1/coach/progress");
+      const res = await fetch("/eve/v1/flamingo/progress");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       setData((await res.json()) as Progress);
+      setError(null);
     } catch (err) {
       setError(`Couldn't load progress: ${String(err)}`);
     }
@@ -64,138 +69,156 @@ export function Dashboard() {
 
   async function regenerate(kind: "plan" | "challenge") {
     setPending(kind);
-    await fetch(`/eve/v1/coach/plan/${kind}`, { method: "POST" });
-    // The planner works in the background; the 5s refresh picks up the result.
-    setTimeout(() => setPending(null), 45_000);
+    await fetch(`/eve/v1/flamingo/plan/${kind}`, { method: "POST" });
+    setTimeout(() => setPending(null), 45_000); // the planner works in the background
   }
 
   if (error) return <div className="error">{error}</div>;
-  if (!data) return <p className="muted">Loading…</p>;
+  if (!data) return <p className="muted">…</p>;
 
   const max = Math.max(1, ...data.topCategories.map((c) => c.count));
   const practiced = new Set(data.practiceDays);
+  const today = new Date().toLocaleDateString("en-US", { weekday: "long" });
 
   return (
     <section className="dashboard">
-      <div className="stats">
-        <Stat label="Day streak" value={data.streakDays} accent />
-        <Stat label="Sessions" value={data.totals.sessions} />
-        <Stat label="Corrections" value={data.totals.mistakes} />
-        <Stat label="New words" value={data.totals.vocab} />
+      <div className="level-banner">
+        <div className="badge">
+          Lv {data.level}
+          <small>{data.cefr}</small>
+        </div>
+        <div className="xp">
+          <div>
+            <i style={{ width: `${Math.round(Math.min(1, data.levelProgress) * 100)}%` }} />
+          </div>
+          <span>
+            {data.xp} / {data.nextLevelXp} XP
+          </span>
+        </div>
+        <FlamingoArt className="banner-art" />
       </div>
 
-      <div className="grid">
-        <article className="card">
-          <header>
-            <h3>Today's challenge</h3>
-            <button className="ghost" disabled={pending !== null} onClick={() => void regenerate("challenge")}>
-              {pending === "challenge" ? "Planning…" : "New challenge"}
-            </button>
-          </header>
-          {data.todaysChallenge ? (
-            <div className={`challenge ${data.todaysChallenge.completed ? "done" : ""}`}>
-              <strong>{data.todaysChallenge.completed ? "✅ " : "🎯 "}{data.todaysChallenge.title}</strong>
-              <p>{data.todaysChallenge.task}</p>
-              <small>Focus: {data.todaysChallenge.focus}</small>
-            </div>
-          ) : (
-            <p className="muted">No challenge yet today. It's created every morning at 8:00, or press “New challenge”.</p>
-          )}
-        </article>
+      <div className="stats">
+        <div className="stat" title="Day streak">
+          <b>{data.streakDays}</b>
+          <span>🔥</span>
+        </div>
+        <div className="stat" title="New words">
+          <b>{data.totals.vocab}</b>
+          <span>📚</span>
+        </div>
+        <div className="stat" title="Corrections">
+          <b>{data.totals.mistakes}</b>
+          <span>✏️</span>
+        </div>
+      </div>
 
+      <article className="card">
+        <ToucanArt className="card-art" />
+        <header>
+          <h3>🎯 Today</h3>
+          <button className="ghost" disabled={pending !== null} onClick={() => void regenerate("challenge")}>
+            {pending === "challenge" ? "…" : "↻"}
+          </button>
+        </header>
+        {data.todaysChallenge ? (
+          <div className={`challenge ${data.todaysChallenge.completed ? "done" : ""}`}>
+            <strong>{data.todaysChallenge.completed ? "✅ " : ""}{data.todaysChallenge.title}</strong>
+            <p>{data.todaysChallenge.task}</p>
+          </div>
+        ) : (
+          <p className="muted">↻ for a new challenge</p>
+        )}
+      </article>
+
+      {data.hardWords.length > 0 && (
         <article className="card">
-          <h3>Practice calendar</h3>
-          <div className="calendar">
-            {last28Days().map((d) => (
-              <span key={d} title={d} className={practiced.has(d) ? "on" : ""} />
+          <CapybaraArt className="card-art" />
+          <h3>🗣️ Say these again</h3>
+          <div className="words">
+            {data.hardWords.map((w) => (
+              <span key={w.word}>
+                {w.word}
+                <b>×{w.count}</b>
+              </span>
             ))}
           </div>
-          <small className="muted">Last 4 weeks</small>
         </article>
+      )}
 
+      <article className="card">
+        <SlothArt className="card-art" />
+        <header>
+          <h3>🗓️ This week</h3>
+          <button className="ghost" disabled={pending !== null} onClick={() => void regenerate("plan")}>
+            {pending === "plan" ? "…" : "↻"}
+          </button>
+        </header>
+        {data.currentPlan ? (
+          <div className="days">
+            {data.currentPlan.days.map((d) => (
+              <div key={d.day} className={`day ${d.day.toLowerCase() === today.toLowerCase() ? "today" : ""}`}>
+                <b>{d.day.slice(0, 3)}</b>
+                <span className="focus">{d.focus}</span>
+                <p>{d.activity}</p>
+              </div>
+            ))}
+          </div>
+        ) : (
+          <p className="muted">↻ to plan your week</p>
+        )}
+      </article>
+
+      <article className="card">
+        <h3>📅</h3>
+        <div className="calendar">
+          {lastDays(28).map((d) => (
+            <span key={d} title={d} className={practiced.has(d) ? "on" : ""} />
+          ))}
+        </div>
+      </article>
+
+      {data.topCategories.length > 0 && (
         <article className="card">
-          <h3>What I get wrong most</h3>
-          {data.topCategories.length === 0 && <p className="muted">Talk with Coach to see your patterns here.</p>}
-          {data.topCategories.map((c) => (
+          <h3>⚠️ Watch out</h3>
+          {data.topCategories.slice(0, 5).map((c) => (
             <div key={c.category} className="bar">
               <span>{LABELS[c.category] ?? c.category}</span>
-              <div><i style={{ width: `${(c.count / max) * 100}%` }} /></div>
+              <div>
+                <i style={{ width: `${(c.count / max) * 100}%` }} />
+              </div>
               <b>{c.count}</b>
             </div>
           ))}
         </article>
+      )}
 
-        <article className="card wide">
-          <header>
-            <h3>This week's plan</h3>
-            <button className="ghost" disabled={pending !== null} onClick={() => void regenerate("plan")}>
-              {pending === "plan" ? "Planning…" : "Regenerate plan"}
-            </button>
-          </header>
-          {data.currentPlan ? (
-            <>
-              <ul className="goals">
-                {data.currentPlan.goals.map((g) => <li key={g}>{g}</li>)}
-              </ul>
-              <div className="days">
-                {data.currentPlan.days.map((d) => (
-                  <div key={d.day} className="day">
-                    <b>{d.day}</b>
-                    <span className="focus">{d.focus}</span>
-                    <p>{d.activity}</p>
-                  </div>
-                ))}
-              </div>
-              <p className="notes">{data.currentPlan.notes}</p>
-            </>
-          ) : (
-            <p className="muted">The planner builds a new plan every Sunday at 20:00, or press “Regenerate plan”.</p>
-          )}
-        </article>
-
+      {data.recentMistakes.length > 0 && (
         <article className="card">
-          <h3>Recent corrections</h3>
-          {data.recentMistakes.length === 0 && <p className="muted">None yet.</p>}
-          {[...data.recentMistakes].reverse().map((m) => (
-            <div key={m.id} className="mistake">
+          <h3>✏️ Fixes</h3>
+          {[...data.recentMistakes].reverse().slice(0, 5).map((m) => (
+            <div key={m.id} className="list-item">
               <s>{m.original}</s>
-              <span>{m.correction}</span>
+              <span className="fix">{m.correction}</span>
               <small>{m.explanation}</small>
             </div>
           ))}
         </article>
+      )}
 
+      {data.vocab.length > 0 && (
         <article className="card">
-          <h3>My words</h3>
-          {data.vocab.length === 0 && <p className="muted">None yet.</p>}
-          {[...data.vocab].reverse().slice(0, 12).map((v) => (
-            <div key={v.id} className="vocab">
-              <b>{v.term}</b> — {v.meaning}
+          <h3>📚 My words</h3>
+          {[...data.vocab].reverse().slice(0, 8).map((v) => (
+            <div key={v.id} className="list-item">
+              <span>
+                <b>{v.term}</b> · {v.meaning}
+              </span>
               <small>“{v.example}”</small>
             </div>
           ))}
         </article>
-
-        {data.lastSession && (
-          <article className="card">
-            <h3>Last session</h3>
-            <p><b>Topic:</b> {data.lastSession.topic}</p>
-            <p><b>👍</b> {data.lastSession.didWell}</p>
-            <p><b>🎯</b> {data.lastSession.toPractice}</p>
-            <p><b>✨</b> {data.lastSession.newExpression}</p>
-            {data.lastSession.estimatedLevel && <p className="level">Level {data.lastSession.estimatedLevel}</p>}
-          </article>
-        )}
-      </div>
+      )}
     </section>
-  );
-}
-
-function Stat({ label, value, accent }: { label: string; value: number; accent?: boolean }) {
-  return (
-    <div className={`stat ${accent ? "accent" : ""}`}>
-      <b>{value}</b>
-      <span>{label}</span>
-    </div>
   );
 }

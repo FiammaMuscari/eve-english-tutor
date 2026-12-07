@@ -1,70 +1,174 @@
 /**
- * Voice I/O with two engines:
- * - "local": Whisper (STT) + Kokoro (TTS) running on this PC, through Coach's /eve/v1/coach routes.
- * - "browser": the browser's Web Speech API (free, works in Chrome/Edge, used when deployed).
+ * Voice I/O. Two listening engines, chosen in the UI:
+ * - "whisper": Whisper large-v3-turbo on this PC (private, offline), via /eve/v1/flamingo/stt.
+ * - "browser": Chrome/Edge speech recognition (Google's cloud model, free, very good with
+ *   accents, shows your words live while you talk).
+ * Speaking: Kokoro on this PC via /eve/v1/flamingo/tts, falling back to the browser voice.
  */
 
+import { meterAudio, meterMic, meterStream, stopMeter } from "./meter";
+
 export type VoiceStatus = { stt: boolean; tts: boolean };
+export type Engine = "whisper" | "browser";
 
 export async function getVoiceStatus(): Promise<VoiceStatus> {
   try {
-    const res = await fetch("/eve/v1/coach/voice-status");
+    const res = await fetch("/eve/v1/flamingo/voice-status");
     return (await res.json()) as VoiceStatus;
   } catch {
     return { stt: false, tts: false };
   }
 }
 
-export type Heard = { text: string; translation?: string | null; language?: string };
+export type Heard = {
+  text: string;
+  translation?: string | null;
+  language?: string;
+  /** Words Whisper heard with low confidence: likely pronunciation problems. */
+  unclear?: { word: string; probability: number }[];
+  /** Every word with how clearly it was heard (Whisper only). */
+  words?: WordScore[];
+  /** How clearly the whole sentence was heard, 0..1. */
+  clarity?: number;
+  /**
+   * Fast mode: `text` is the instant browser transcript and Whisper's scored version arrives
+   * here later (colors and pronunciation stats fill in after the message is already sent).
+   */
+  scoring?: Promise<Heard | null>;
+};
+
+export type StopOptions = {
+  /** Return the live transcript right away and score with Whisper in the background. */
+  fast?: boolean;
+  /** Known language ("en" in pronunciation practice): Whisper skips detection, faster. */
+  language?: "en";
+};
+
+export type WordScore = { word: string; probability: number };
 
 // ---------- Speech → text ----------
 
 export interface Listener {
-  stop(): Promise<Heard | null>;
+  stop(options?: StopOptions): Promise<Heard | null>;
+  cancel(): void;
 }
 
-export async function startListening(useLocal: boolean): Promise<Listener> {
-  return useLocal ? startRecorder() : startBrowserRecognition();
+export function startListening(engine: Engine, onInterim: (text: string) => void): Promise<Listener> {
+  return engine === "whisper" ? startRecorder(onInterim) : startBrowserRecognition(onInterim);
 }
 
-async function startRecorder(): Promise<Listener> {
-  const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+/**
+ * Whisper is accurate and scores every word, but only answers after you stop. While recording,
+ * Chrome/Edge recognition (if available) runs alongside just to show your words live, in gray.
+ */
+function livePreview(onInterim: (text: string) => void) {
+  const w = window as unknown as Record<string, (new () => SpeechRecognitionLike) | undefined>;
+  const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+  if (!Ctor) return () => {};
+  let stopped = false;
+  let done = "";
+  let rec: SpeechRecognitionLike;
+  const start = () => {
+    rec = new Ctor();
+    rec.lang = "en-US";
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    let fin = "";
+    rec.onresult = (e) => {
+      let interim = "";
+      fin = "";
+      for (const r of Array.from(e.results)) {
+        if (r.isFinal) fin += r[0].transcript + " ";
+        else interim += r[0].transcript;
+      }
+      if (!stopped) onInterim((done + fin + interim).replace(/\s+/g, " ").trim());
+    };
+    rec.onerror = () => {};
+    rec.onend = () => {
+      done += fin;
+      if (!stopped) start();
+    };
+    try {
+      rec.start();
+    } catch {
+      /* the preview is optional */
+    }
+  };
+  start();
+  return () => {
+    stopped = true;
+    rec.abort();
+  };
+}
+
+async function startRecorder(onInterim: (text: string) => void): Promise<Listener> {
+  const stream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+  });
+  let preview = "";
+  const stopPreview = livePreview((text) => {
+    preview = text;
+    onInterim(text);
+  });
+  meterStream(stream);
   const recorder = new MediaRecorder(stream);
   const chunks: Blob[] = [];
   recorder.ondataavailable = (e) => chunks.push(e.data);
   recorder.start();
+  const release = () => {
+    stopPreview();
+    stopMeter();
+    stream.getTracks().forEach((t) => t.stop());
+  };
   return {
-    stop: () =>
+    cancel() {
+      recorder.onstop = release;
+      recorder.stop();
+    },
+    stop: (options: StopOptions = {}) =>
       new Promise((resolve, reject) => {
-        recorder.onstop = async () => {
-          stream.getTracks().forEach((t) => t.stop());
+        recorder.onstop = () => {
+          release();
           const blob = new Blob(chunks, { type: recorder.mimeType });
           if (blob.size < 2000) return resolve(null);
-          const form = new FormData();
-          form.set("file", blob, "speech.webm");
-          try {
-            const res = await fetch("/eve/v1/coach/stt", { method: "POST", body: form });
-            if (!res.ok) throw new Error(await res.text());
-            const heard = (await res.json()) as Heard;
-            resolve(heard.text ? heard : null);
-          } catch (err) {
-            reject(err);
-          }
+          const scoring = transcribe(blob, options.language);
+          const quick = preview.replace(/\s+/g, " ").trim();
+          if (options.fast && quick) return resolve({ text: quick, scoring: scoring.catch(() => null) });
+          scoring.then(resolve, reject);
         };
         recorder.stop();
       }),
   };
 }
 
-type SpeechRecognitionCtor = new () => {
+/** Whisper on this PC: text plus a confidence for every word. */
+async function transcribe(blob: Blob, language?: "en"): Promise<Heard | null> {
+  const form = new FormData();
+  form.set("file", blob, "speech.webm");
+  if (language) form.set("language", language);
+  const res = await fetch("/eve/v1/flamingo/stt", { method: "POST", body: form });
+  if (!res.ok) throw new Error(await res.text());
+  const heard = (await res.json()) as Heard;
+  // Only English is scored: a Spanish sentence has no pronunciation to grade.
+  if (heard.language === "en" && heard.words?.length)
+    heard.clarity = heard.words.reduce((a, w) => a + w.probability, 0) / heard.words.length;
+  return heard.text ? heard : null;
+}
+
+type Alternative = { transcript: string; confidence: number };
+type Result = ArrayLike<Alternative> & { isFinal: boolean };
+type SpeechRecognitionLike = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
-  onresult: (e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void;
+  maxAlternatives: number;
+  onresult: (e: { results: ArrayLike<Result> }) => void;
   onerror: (e: { error: string }) => void;
   onend: () => void;
   start(): void;
   stop(): void;
+  abort(): void;
 };
 
 export function browserSttAvailable() {
@@ -72,32 +176,75 @@ export function browserSttAvailable() {
   return Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition);
 }
 
-function startBrowserRecognition(): Promise<Listener> {
-  const w = window as unknown as Record<string, SpeechRecognitionCtor | undefined>;
+function startBrowserRecognition(onInterim: (text: string) => void): Promise<Listener> {
+  const w = window as unknown as Record<string, (new () => SpeechRecognitionLike) | undefined>;
   const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-  if (!Ctor) return Promise.reject(new Error("This browser has no speech recognition. Use Chrome or Edge, or type."));
-  const rec = new Ctor();
-  rec.lang = "en-US";
-  rec.continuous = true;
-  rec.interimResults = false;
-  let text = "";
+  if (!Ctor) return Promise.reject(new Error("This browser has no speech recognition. Use Chrome or Edge, or switch to Whisper."));
+
+  void meterMic().catch(() => {});
+  // Chrome stops recognition after a long pause; restart it so slow speakers aren't cut off.
+  let finalText = "";
+  let interim = "";
+  const confidences: number[] = [];
+  let stopping = false;
   let error: string | null = null;
-  rec.onresult = (e) => {
-    text = Array.from(e.results)
-      .map((r) => r[0].transcript)
-      .join(" ");
+  let rec: SpeechRecognitionLike;
+  let resolveEnded: () => void = () => {};
+  const ended = new Promise<void>((r) => (resolveEnded = r));
+
+  const start = () => {
+    rec = new Ctor();
+    rec.lang = "en-US";
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.maxAlternatives = 1;
+    rec.onresult = (e) => {
+      let fin = "";
+      interim = "";
+      const conf: number[] = [];
+      for (const r of Array.from(e.results)) {
+        if (r.isFinal) {
+          fin += r[0].transcript + " ";
+          if (r[0].confidence > 0) conf.push(r[0].confidence);
+        } else interim += r[0].transcript;
+      }
+      (rec as unknown as { _conf: number[] })._conf = conf;
+      onInterim((finalText + fin + interim).trim());
+      // Keep finals from this recognizer instance; they're merged on restart/stop.
+      (rec as unknown as { _final: string })._final = fin;
+    };
+    rec.onerror = (e) => {
+      if (e.error !== "no-speech" && e.error !== "aborted") error = e.error;
+    };
+    rec.onend = () => {
+      finalText += ((rec as unknown as { _final?: string })._final ?? "") + (stopping ? interim : "");
+      confidences.push(...((rec as unknown as { _conf?: number[] })._conf ?? []));
+      interim = "";
+      if (stopping || error) resolveEnded();
+      else start();
+    };
+    rec.start();
   };
-  rec.onerror = (e) => {
-    if (e.error !== "no-speech" && e.error !== "aborted") error = e.error;
-  };
-  const ended = new Promise<void>((resolve) => (rec.onend = () => resolve()));
-  rec.start();
+  start();
+
   return Promise.resolve({
+    cancel() {
+      stopping = true;
+      stopMeter();
+      rec.abort();
+    },
     async stop() {
+      stopping = true;
+      stopMeter();
       rec.stop();
       await ended;
+      if (error === "not-allowed") throw new Error("Microphone blocked: allow it in the browser's address bar.");
+      if (error === "network") throw new Error("Chrome speech recognition needs internet. Switch to Whisper (local).");
       if (error) throw new Error(`Speech recognition: ${error}`);
-      return text.trim() ? { text: text.trim() } : null;
+      const text = finalText.replace(/\s+/g, " ").trim();
+      if (!text) return null;
+      const clarity = confidences.length ? confidences.reduce((a, c) => a + c, 0) / confidences.length : undefined;
+      return { text, clarity };
     },
   });
 }
@@ -109,16 +256,28 @@ let current: HTMLAudioElement | null = null;
 export function stopSpeaking() {
   current?.pause();
   current = null;
+  stopMeter();
   speechSynthesis.cancel();
 }
 
-export async function speak(text: string, useLocal: boolean) {
+export function cleanForSpeech(text: string) {
+  return text
+    .replace(/[*_`#>"]/g, "")
+    .replace(/\p{Extended_Pictographic}️?/gu, "")
+    .trim();
+}
+
+/**
+ * Speaks a reply. Resolves when it finishes. `metered` says whether the orb can follow the
+ * real audio (Kokoro) or should use a synthetic pulse (browser voice).
+ */
+export async function speak(text: string, useLocal: boolean, onStart?: (metered: boolean) => void) {
   stopSpeaking();
-  const clean = text.replace(/[*_`#>]/g, "").trim();
+  const clean = cleanForSpeech(text);
   if (!clean) return;
   if (useLocal) {
     try {
-      const res = await fetch("/eve/v1/coach/tts", {
+      const res = await fetch("/eve/v1/flamingo/tts", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ text: clean }),
@@ -126,7 +285,19 @@ export async function speak(text: string, useLocal: boolean) {
       if (!res.ok) throw new Error(await res.text());
       const audio = new Audio(URL.createObjectURL(await res.blob()));
       current = audio;
+      try {
+        meterAudio(audio);
+      } catch {
+        /* metering is cosmetic */
+      }
+      const ended = new Promise<void>((r) => {
+        audio.onended = () => r();
+        audio.onpause = () => r();
+      });
       await audio.play();
+      onStart?.(true);
+      await ended;
+      stopMeter();
       return;
     } catch (err) {
       console.warn("Local TTS failed, using the browser voice", err);
@@ -141,5 +312,10 @@ export async function speak(text: string, useLocal: boolean) {
     voices[0];
   if (preferred) u.voice = preferred;
   u.rate = 0.97;
-  speechSynthesis.speak(u);
+  await new Promise<void>((resolve) => {
+    u.onstart = () => onStart?.(false);
+    u.onend = () => resolve();
+    u.onerror = () => resolve();
+    speechSynthesis.speak(u);
+  });
 }

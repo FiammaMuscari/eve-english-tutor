@@ -1,0 +1,3 @@
+# Optional: CUDA libraries so faster-whisper can use an NVIDIA GPU (server.py falls back to CPU).
+nvidia-cublas-cu12
+nvidia-cudnn-cu12==9.*

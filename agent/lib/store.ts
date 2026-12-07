@@ -3,7 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 
 /**
- * Coach's learning data: mistakes, vocabulary, sessions, daily challenges and weekly plans.
+ * Flamingo's learning data: mistakes, vocabulary, sessions, daily challenges and weekly plans.
  * Stored as one JSON file so the dashboard can read it. Single learner (personal tutor).
  */
 
@@ -61,7 +61,20 @@ export interface WeeklyPlan {
   notes: string;
 }
 
-export interface CoachData {
+/** A word Whisper heard with low confidence: usually a pronunciation problem. */
+export interface PronunciationItem {
+  word: string;
+  count: number;
+  lastAt: string;
+  tip?: string;
+}
+
+export interface FlamingoData {
+  profile: string[]; // stable facts about the learner, extracted after each turn
+  turns: number; // learner turns spoken: drives XP and level
+  greetings: string[]; // recent opening lines, so Flamingo never repeats itself
+  pronunciation: PronunciationItem[];
+  clarity: { at: string; score: number }[]; // how clearly each spoken sentence was heard (0..1)
   mistakes: Mistake[];
   vocab: VocabItem[];
   sessions: SessionSummary[];
@@ -70,7 +83,12 @@ export interface CoachData {
   plans: WeeklyPlan[];
 }
 
-const empty = (): CoachData => ({
+const empty = (): FlamingoData => ({
+  profile: [],
+  turns: 0,
+  greetings: [],
+  pronunciation: [],
+  clarity: [],
   mistakes: [],
   vocab: [],
   sessions: [],
@@ -80,12 +98,12 @@ const empty = (): CoachData => ({
 });
 
 export function dataDir() {
-  return process.env.COACH_DATA_DIR ?? path.resolve(process.cwd(), ".data");
+  return process.env.FLAMINGO_DATA_DIR ?? path.resolve(process.cwd(), ".data");
 }
 
-const dataFile = () => path.join(dataDir(), "coach.json");
+const dataFile = () => path.join(dataDir(), "flamingo.json");
 
-export async function readData(): Promise<CoachData> {
+export async function readData(): Promise<FlamingoData> {
   try {
     return { ...empty(), ...JSON.parse(await readFile(dataFile(), "utf8")) };
   } catch {
@@ -96,7 +114,7 @@ export async function readData(): Promise<CoachData> {
 let queue: Promise<unknown> = Promise.resolve();
 
 /** Serializes writes so concurrent tool calls never overwrite each other. */
-export function updateData<T>(fn: (data: CoachData) => T): Promise<T> {
+export function updateData<T>(fn: (data: FlamingoData) => T): Promise<T> {
   const run = queue.then(async () => {
     const data = await readData();
     const result = fn(data);
@@ -113,13 +131,13 @@ export function updateData<T>(fn: (data: CoachData) => T): Promise<T> {
 export const today = () => localDate(new Date());
 
 export function localDate(d: Date) {
-  const tz = process.env.COACH_TIMEZONE ?? "America/Argentina/Buenos_Aires";
+  const tz = process.env.FLAMINGO_TIMEZONE ?? "America/Argentina/Buenos_Aires";
   return new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(d);
 }
 
 export const newId = () => randomUUID();
 
-export function markPracticed(data: CoachData) {
+export function markPracticed(data: FlamingoData) {
   const d = today();
   if (!data.practiceDays.includes(d)) data.practiceDays.push(d);
 }
@@ -137,7 +155,47 @@ export function streak(days: string[]) {
   return count;
 }
 
-export function progressSummary(data: CoachData) {
+const CEFR = ["A1", "A2", "B1", "B2", "C1"] as const;
+
+/**
+ * XP and level. Level rises with practice; it sets how complex Flamingo speaks.
+ * Levels 1-2 ≈ A1, 3-4 ≈ A2, 5-7 ≈ B1, 8-10 ≈ B2, 11+ ≈ C1. The last session's
+ * estimated level is used as a floor once the tutor has assessed the learner.
+ */
+export function levelOf(data: FlamingoData) {
+  const xp =
+    data.turns * 5 +
+    data.vocab.length * 10 +
+    data.sessions.length * 20 +
+    data.challenges.filter((c) => c.completed).length * 50;
+  const level = Math.floor(Math.sqrt(xp / 25)) + 1;
+  const xpForLevel = (l: number) => (l - 1) ** 2 * 25;
+  const byLevel = level <= 2 ? 0 : level <= 4 ? 1 : level <= 7 ? 2 : level <= 10 ? 3 : 4;
+  const assessed = [...data.sessions].reverse().find((s) => s.estimatedLevel)?.estimatedLevel;
+  const assessedIdx = assessed ? CEFR.indexOf(assessed as (typeof CEFR)[number]) : -1;
+  const cefr = CEFR[Math.max(byLevel, Math.min(assessedIdx, 4))] ?? "A1";
+  return {
+    level,
+    xp,
+    cefr,
+    nextLevelXp: xpForLevel(level + 1),
+    levelProgress: (xp - xpForLevel(level)) / (xpForLevel(level + 1) - xpForLevel(level)),
+  };
+}
+
+/** Records how clearly a sentence was heard and which words were unclear (pronunciation stats). */
+export function recordSpeech(data: FlamingoData, clarity: number | null, unclearWords: string[], at = new Date().toISOString()) {
+  if (clarity !== null) data.clarity = [...data.clarity, { at, score: clarity }].slice(-200);
+  for (const word of unclearWords) {
+    const item = data.pronunciation.find((p) => p.word === word);
+    if (item) {
+      item.count += 1;
+      item.lastAt = at;
+    } else data.pronunciation.push({ word, count: 1, lastAt: at });
+  }
+}
+
+export function progressSummary(data: FlamingoData) {
   const byCategory: Record<string, number> = {};
   for (const m of data.mistakes) byCategory[m.category] = (byCategory[m.category] ?? 0) + 1;
   const topCategories = Object.entries(byCategory)
@@ -151,6 +209,13 @@ export function progressSummary(data: CoachData) {
       practiceDays: data.practiceDays.length,
     },
     streakDays: streak(data.practiceDays),
+    ...levelOf(data),
+    profile: data.profile,
+    recentGreetings: data.greetings.slice(-8),
+    clarity: data.clarity.length
+      ? Math.round((data.clarity.slice(-20).reduce((a, c) => a + c.score, 0) / Math.min(20, data.clarity.length)) * 100)
+      : null,
+    hardWords: [...data.pronunciation].sort((a, b) => b.count - a.count).slice(0, 10),
     topCategories,
     recentMistakes: data.mistakes.slice(-8),
     recentVocab: data.vocab.slice(-8),

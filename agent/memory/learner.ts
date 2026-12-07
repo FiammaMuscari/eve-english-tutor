@@ -10,7 +10,7 @@ import {
 import { dataDir } from "../lib/store";
 
 /**
- * Keeps the memory document on local disk, so Coach remembers the learner after
+ * Keeps the memory document on local disk, so Flamingo remembers the learner after
  * `eve dev` restarts (eve's default dev backend is in-memory only).
  */
 function localDiskBackend(): MemoryDocumentBackend {

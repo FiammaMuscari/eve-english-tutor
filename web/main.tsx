@@ -2,37 +2,33 @@ import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Talk } from "./Talk";
 import { Dashboard } from "./Dashboard";
+import { FlamingoF } from "./art";
+import { ProgressIcon, TalkIcon } from "./icons";
 import "./styles.css";
 
 function App() {
-  const [tab, setTab] = useState<"talk" | "dashboard">("talk");
+  const [tab, setTab] = useState<"talk" | "progress">("talk");
   return (
     <div className="app">
       <header className="topbar">
-        <div className="brand">
-          <span className="logo">C</span>
-          <div>
-            <strong>Coach</strong>
-            <small>your English speaking partner</small>
-          </div>
-        </div>
+        <h1 className="wordmark" aria-label="Flamingo">
+          <FlamingoF className="wordmark-f" />
+          <span aria-hidden>lamingo</span>
+        </h1>
         <nav>
-          <button className={tab === "talk" ? "active" : ""} onClick={() => setTab("talk")}>
-            Talk
+          <button className={tab === "talk" ? "active" : ""} onClick={() => setTab("talk")} title="Hablar" aria-label="Hablar">
+            <TalkIcon />
           </button>
-          <button
-            className={tab === "dashboard" ? "active" : ""}
-            onClick={() => setTab("dashboard")}
-          >
-            Dashboard
+          <button className={tab === "progress" ? "active" : ""} onClick={() => setTab("progress")} title="Mi progreso" aria-label="Mi progreso">
+            <ProgressIcon />
           </button>
         </nav>
       </header>
       {/* Keep Talk mounted so the conversation survives tab switches. */}
-      <main style={{ display: tab === "talk" ? "block" : "none" }}>
+      <main style={{ display: tab === "talk" ? "flex" : "none" }}>
         <Talk />
       </main>
-      {tab === "dashboard" && (
+      {tab === "progress" && (
         <main>
           <Dashboard />
         </main>

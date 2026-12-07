@@ -1,7 +1,7 @@
 import { defineAgent } from "eve";
-import { coachModel } from "./lib/model";
+import { flamingoModel } from "./lib/model";
 
 export default defineAgent({
-  description: "Coach: a warm, voice-first English conversation tutor for Spanish speakers.",
-  ...coachModel(),
+  description: "Flamingo: a warm, voice-first English conversation tutor for Spanish speakers.",
+  ...flamingoModel(),
 });

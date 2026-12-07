@@ -1,0 +1,77 @@
+import { defineHook } from "eve/hooks";
+import { deliveries, parts } from "eve/events";
+import { analyzeTurn } from "../lib/analyze";
+import { isStart, parseClarity, parseUnclear, stripNotes } from "../lib/markers";
+import { markPracticed, newId, recordSpeech, updateData } from "../lib/store";
+
+/**
+ * After every conversation turn:
+ * - opening turns ([start]): remember the greeting so Flamingo never repeats it;
+ * - learner turns: count XP, record words Whisper heard unclearly (pronunciation), and
+ *   analyze the English for mistakes, new vocabulary and facts about the learner.
+ * Doing this in a hook (instead of trusting the model to call tools) makes tracking
+ * reliable even with a small local model.
+ */
+export default defineHook({
+  events: {
+    async "turn.settled"(event, ctx) {
+      if (event.data.outcome !== "completed") return;
+      const turnId = event.data.turnId;
+
+      const raw = deliveries(ctx.view, { turnId })
+        .flatMap((d) => d.parts ?? [])
+        .map((p) => (p.kind === "text" ? p.text : ""))
+        .join("\n")
+        .trim();
+      // Internal prompts from the dashboard and schedules mention the planner subagent.
+      if (!raw || /planner subagent/i.test(raw)) return;
+
+      const tutor = parts(ctx.view, { turnId, kind: "text" })
+        .filter((p) => p.phase === "reply")
+        .map((p) => String(p.value ?? ""))
+        .join("\n")
+        .trim();
+
+      if (isStart(raw)) {
+        if (tutor)
+          await updateData((data) => {
+            data.greetings = [...data.greetings, tutor].slice(-15);
+          });
+        return;
+      }
+
+      const learner = stripNotes(raw);
+      const unclear = parseUnclear(raw);
+      const clarity = parseClarity(raw);
+      const at = new Date().toISOString();
+
+      await updateData((data) => {
+        markPracticed(data);
+        data.turns += 1;
+        recordSpeech(data, clarity, unclear.map((u) => u.word), at);
+      });
+      if (!learner) return;
+
+      try {
+        const analysis = await analyzeTurn(learner, tutor, ctx.occurrence.abortSignal);
+        await updateData((data) => {
+          // Skip mistakes Flamingo already logged itself in this turn (same original text).
+          const recent = new Set(data.mistakes.slice(-20).map((m) => m.original.toLowerCase()));
+          for (const m of analysis.mistakes)
+            if (!recent.has(m.original.toLowerCase())) data.mistakes.push({ id: newId(), at, ...m });
+          const known = new Set(data.vocab.map((v) => v.term.toLowerCase()));
+          for (const v of analysis.vocab)
+            if (!known.has(v.term.toLowerCase())) data.vocab.push({ id: newId(), at, ...v });
+          const facts = new Set(data.profile.map((f) => f.toLowerCase()));
+          for (const f of analysis.facts) if (!facts.has(f.toLowerCase())) data.profile.push(f);
+          data.profile = data.profile.slice(-30);
+        });
+        console.info(
+          `[flamingo] tracked ${analysis.mistakes.length} mistake(s), ${analysis.vocab.length} expression(s), ${unclear.length} unclear word(s)`,
+        );
+      } catch (err) {
+        console.warn("[flamingo] progress analysis failed", err);
+      }
+    },
+  },
+});

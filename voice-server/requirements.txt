@@ -1,4 +1,6 @@
 faster-whisper
+# faster-whisper 1.2 passes metadata_errors to av.open(), removed in PyAV 16
+av>=14,<16
 kokoro-onnx
 fastapi
 uvicorn[standard]
