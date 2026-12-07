@@ -32,6 +32,7 @@ export default defineChannel({
         sessions: data.sessions,
         practiceDays: data.practiceDays,
         challenges: data.challenges.slice(-14),
+        clarityTrend: data.clarity.slice(-24).map((c) => Math.round(c.score * 100)),
       });
     }),
 

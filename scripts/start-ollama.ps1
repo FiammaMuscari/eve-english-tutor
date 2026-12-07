@@ -1,4 +1,4 @@
-# Starts Ollama tuned for Coach on an 8 GB GPU (RTX 3070 laptop).
+# Starts Ollama tuned for Flamingo on an 8 GB GPU (RTX 3070 laptop).
 # - 16K context (must match modelContextWindowTokens in agent/lib/model.ts)
 # - flash attention + q8_0 KV cache so the context fits next to qwen3:8b
 $ErrorActionPreference = "Stop"

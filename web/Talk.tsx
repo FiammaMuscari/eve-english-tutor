@@ -323,12 +323,15 @@ function Orb({ mode, synthetic, onClick, label }: { mode: Mode; synthetic: boole
   );
 }
 
-export function Talk() {
+export function Talk({ active = true }: { active?: boolean }) {
   const agent = useEveAgent({ prewarm: true });
   const [voice, setVoice] = useState<VoiceStatus>({ stt: false, tts: false });
   const [voiceOn, setVoiceOn] = useSetting("voiceOn", true);
   const [engine, setEngine] = useSetting<Engine>("engine", "whisper");
   const [review, setReview] = useSetting("review", false);
+  const [handsFree, setHandsFree] = useSetting("handsFree", true);
+  const handsFreeRef = useRef(handsFree);
+  handsFreeRef.current = handsFree && active;
   const [showTr, setShowTr] = useSetting("showTranslation", false);
   const [topic, setTopic] = useSetting("topic", "");
   const [sessionTopic, setSessionTopic] = useState("");
@@ -351,6 +354,8 @@ export function Talk() {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const listener = useRef<Listener | null>(null);
+  const listeningRef = useRef(false);
+  listeningRef.current = listening;
   const prevStatus = useRef(agent.status);
 
   const messages = (agent.messages as unknown as Msg[])
@@ -381,8 +386,9 @@ export function Talk() {
 
   // Prefetch the translation of each new Flamingo line so the ▸ opens instantly.
   useEffect(() => {
-    if (lastFlamingo && agent.status === "idle") void translate(lastFlamingo.text);
-  }, [lastFlamingo?.text, agent.status]);
+    // Only when translations are open: otherwise it would compete with the next reply for the model.
+    if (showTr && lastFlamingo && agent.status === "idle") void translate(lastFlamingo.text);
+  }, [lastFlamingo?.text, agent.status, showTr]);
 
   async function say(text: string) {
     if (!voiceOn) return;
@@ -425,6 +431,7 @@ export function Talk() {
         if (practice) setFeedback(lastFlamingo.text);
         await say(lastFlamingo.text);
         if (practice) await advanceDrill(myRound);
+        await autoListen(myRound);
       })();
     }
     prevStatus.current = agent.status;
@@ -455,8 +462,10 @@ export function Talk() {
     lastScore.current = null;
     // Pronunciation practice starts right away with a phrase: no greeting to wait for.
     if (chosen === "pronunciation")
-      void nextPhrase().then((p) => {
-        if (myRound === round.current) return say(p);
+      void nextPhrase().then(async (p) => {
+        if (myRound !== round.current) return;
+        await say(p);
+        await autoListen(myRound);
       });
     else void send(chosen ? `[start: ${chosen}]` : "[start]");
   }
@@ -479,10 +488,46 @@ export function Talk() {
     stopSpeaking();
     setSpeaking(false);
     lastScore.current = null;
-    void nextPhrase().then((p) => {
-      if (myRound === round.current) return say(p);
+    void nextPhrase().then(async (p) => {
+      if (myRound !== round.current) return;
+      await say(p);
+      await autoListen(myRound);
     });
   }
+
+  /** Hands-free: once Flamingo has spoken, open the mic again so the practice never stops. */
+  async function autoListen(myRound: number) {
+    if (!handsFreeRef.current || document.hidden || myRound !== round.current || listeningRef.current) return;
+    await toggleMic();
+  }
+
+  // Hands-free: send when you stop talking (~1.3 s of quiet); close the mic if you say nothing.
+  useEffect(() => {
+    if (!handsFree || !listening) return;
+    const startedAt = performance.now();
+    let spoke = false;
+    let quietSince = 0;
+    const timer = setInterval(() => {
+      const now = performance.now();
+      const l = level();
+      if (l > 0.15) {
+        spoke = true;
+        quietSince = 0;
+      } else if (spoke && l < 0.07) {
+        quietSince ||= now;
+        if (now - quietSince > 1300) {
+          clearInterval(timer);
+          void toggleMic();
+        }
+      } else if (!spoke && now - startedAt > 15000) {
+        clearInterval(timer);
+        listener.current?.cancel();
+        setListening(false);
+        setLive("");
+      }
+    }, 80);
+    return () => clearInterval(timer);
+  }, [listening, handsFree]);
 
   /** Tap a colored word: how to say it (neutral Spanish) and hear it. */
   function openTip(word: string) {
@@ -809,6 +854,10 @@ export function Talk() {
                 Chrome / Edge · live text
               </option>
             </select>
+          </label>
+          <label className="toggle">
+            <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} />
+            Manos libres: el micrófono se abre solo y envía cuando dejas de hablar
           </label>
           <label className="toggle">
             <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />

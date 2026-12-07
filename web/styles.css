@@ -187,53 +187,124 @@ mark.unclear { background: none; color: inherit; text-decoration: underline wavy
 .muted { color: var(--muted); }
 kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; background: var(--panel); }
 
-/* ---------- Dashboard (single column) ---------- */
-.dashboard { display: flex; flex-direction: column; gap: 12px; padding: 6px 0 24px; }
-.level-banner {
-  position: relative; overflow: hidden; display: flex; align-items: center; gap: 16px;
-  background: linear-gradient(120deg, var(--accent-soft), var(--panel)); border: 1px solid var(--line);
-  border-radius: 22px; padding: 18px 20px; min-height: 112px;
-}
-.level-banner .badge { font-size: 40px; font-weight: 900; color: var(--accent); line-height: 1; position: relative; z-index: 1; }
-.level-banner .badge small { display: block; font-size: 13px; font-weight: 700; color: var(--muted); margin-top: 4px; }
-.level-banner .xp { flex: 1; position: relative; z-index: 1; padding-right: 70px; }
-.level-banner .xp div { height: 12px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); overflow: hidden; }
-.level-banner .xp i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
-.level-banner .xp span { font-size: 12px; color: var(--muted); }
-.banner-art { position: absolute; right: -6px; bottom: -14px; width: 120px; opacity: 0.55; pointer-events: none; }
-.stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 12px; text-align: center; }
-.stat b { display: block; font-size: 26px; font-variant-numeric: tabular-nums; }
-.stat span { color: var(--muted); font-size: 20px; }
-.card { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 20px; padding: 16px; }
+/* ---------- Dashboard: pictures first, few words ---------- */
+.dashboard { display: flex; flex-direction: column; gap: 12px; padding: 6px 0 28px; }
+.card { position: relative; overflow: hidden; background: var(--panel); border: 1px solid var(--line); border-radius: 22px; padding: 16px; }
 .card > *:not(.card-art) { position: relative; z-index: 1; }
 .card-art { position: absolute; right: -12px; bottom: -12px; width: 110px; opacity: 0.14; pointer-events: none; }
 .card header { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 10px; }
 .card h3 { margin: 0 0 10px; font-size: 16px; }
 .card header h3 { margin: 0; }
-.ghost { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 6px 12px; font-size: 14px; }
-.challenge p { margin: 4px 0 0; line-height: 1.5; font-size: 17px; }
-.challenge.done { opacity: 0.7; }
+.ghost { border: 1px solid var(--line); background: var(--panel); border-radius: 999px; padding: 4px 14px; font-size: 16px; font-weight: 800; }
+.round-btn {
+  border: 1.5px solid var(--line); background: var(--panel); color: var(--accent); border-radius: 50%;
+  width: 38px; height: 38px; display: grid; place-items: center; flex: none;
+}
+.ico.tiny { width: 18px; height: 18px; vertical-align: -3px; }
+
+/* Hero: level ring around Flamingo's lagoon */
+.hero {
+  display: flex; align-items: center; gap: 18px; padding: 14px 18px; border-radius: 26px;
+  background: linear-gradient(130deg, var(--accent-soft), var(--panel)); border: 1px solid var(--line);
+}
+.hero-ring { position: relative; width: 136px; height: 136px; flex: none; }
+.ring-svg { position: absolute; inset: 0; }
+.ring-track { stroke: var(--panel); }
+.ring-fill { stroke: var(--accent); transition: stroke-dashoffset 0.8s ease; }
+.hero-scene { position: absolute; inset: 16px; border-radius: 50%; overflow: hidden; }
+.hero-flamingo { position: absolute; width: 66%; left: 14%; bottom: 12%; }
+.hero-text { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.hero-level { font-size: 30px; font-weight: 900; color: var(--accent); line-height: 1; }
+.cefr { background: var(--accent); color: #fff; font-weight: 900; border-radius: 999px; padding: 3px 12px; font-size: 15px; }
+.xp-small { font-size: 13px; color: var(--muted); font-weight: 700; }
+
+/* Big icon tiles */
+.tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.tile {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 10px 4px 8px;
+  display: flex; flex-direction: column; align-items: center; gap: 2px;
+}
+.tile-icon { font-size: 24px; line-height: 1; }
+.tile b { font-size: 22px; font-variant-numeric: tabular-nums; }
+.tile small { font-size: 11px; font-weight: 700; color: var(--muted); }
+.tile.good b { color: #2f9e6a; }
+.tile.ok b { color: #d99a0b; }
+.tile.bad b { color: #e0453d; }
+
+/* Week circles + 4-week heat grid */
+.week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin-bottom: 12px; }
+.wday {
+  aspect-ratio: 1; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 14px;
+  background: var(--bg); color: var(--muted); border: 2px solid transparent;
+}
+.wday.on { background: var(--accent-soft); font-size: 18px; }
+.wday.today { border-color: var(--accent); color: var(--accent); }
 .calendar { display: grid; grid-template-columns: repeat(14, 1fr); gap: 4px; }
 .calendar span { aspect-ratio: 1; border-radius: 4px; background: var(--line); }
 .calendar span.on { background: var(--accent); }
-.bar { display: grid; grid-template-columns: 110px 1fr 24px; gap: 8px; align-items: center; font-size: 14px; margin-bottom: 8px; }
-.bar div { background: var(--accent-soft); border-radius: 6px; height: 10px; overflow: hidden; }
-.bar i { display: block; height: 100%; background: var(--accent); border-radius: 6px; }
-.bar b { text-align: right; font-variant-numeric: tabular-nums; }
-.words { display: flex; flex-wrap: wrap; gap: 6px; }
-.words span { background: var(--accent-soft); color: var(--accent); border-radius: 999px; padding: 5px 11px; font-weight: 700; font-size: 15px; }
-.words span b { opacity: 0.55; font-weight: 600; margin-left: 4px; font-size: 12px; }
-.days { display: flex; gap: 8px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 4px; }
-.day { flex: 0 0 132px; scroll-snap-align: start; border: 1px solid var(--line); border-radius: 14px; padding: 10px; font-size: 13px; background: var(--bg); }
-.day.today { border-color: var(--accent); }
-.day .focus { display: block; color: var(--accent); font-weight: 700; margin: 4px 0; }
-.day p { margin: 0; color: var(--muted); line-height: 1.35; }
-.list-item { border-top: 1px solid var(--line); padding: 8px 0; font-size: 15px; display: flex; flex-direction: column; gap: 2px; }
-.list-item:first-of-type { border-top: 0; }
-.list-item s { color: var(--warn); opacity: 0.8; }
-.list-item .fix { color: var(--accent); font-weight: 700; }
-.list-item small { color: var(--muted); }
+
+/* Clarity sparkline */
+.spark { display: flex; align-items: flex-end; gap: 3px; height: 70px; }
+.spark i { flex: 1; border-radius: 4px 4px 2px 2px; min-height: 4px; transition: height 0.5s ease; }
+.spark i.good { background: #2f9e6a; }
+.spark i.ok { background: #e2a81d; }
+.spark i.bad { background: #e0453d; }
+
+/* Words to say again: tap to hear */
+.words { display: flex; flex-wrap: wrap; gap: 8px; }
+.word-chip {
+  --heat: 0.3; border: 0; border-radius: 999px; padding: 7px 13px; font-weight: 800; font-size: 15px; color: var(--accent);
+  background: color-mix(in srgb, var(--accent) calc(var(--heat) * 28% + 8%), var(--panel));
+}
+.word-chip:active { transform: scale(0.95); }
+
+/* Today's challenge with the toucan */
+.challenge-card { display: flex; align-items: center; gap: 12px; }
+.challenge-art { width: 72px; flex: none; }
+.challenge-body { flex: 1; min-width: 0; }
+.challenge-body h3 { margin: 0 0 4px; }
+.challenge-body strong { display: block; font-size: 16px; }
+.challenge-body p {
+  margin: 4px 0 0; color: var(--muted); font-size: 14px; line-height: 1.4;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+
+/* Weekly plan: tap a day to see what to do */
+.plan-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; }
+.plan-day {
+  border: 1.5px solid var(--line); background: var(--bg); border-radius: 14px; padding: 8px 2px;
+  display: flex; flex-direction: column; align-items: center; gap: 4px; overflow: hidden;
+}
+.plan-day b { font-size: 13px; color: var(--muted); }
+.plan-day .plan-emoji { font-size: 22px; line-height: 1; }
+.plan-day.today { border-color: var(--accent); }
+.plan-day.today b { color: var(--accent); }
+.plan-day.open { background: var(--accent); border-color: var(--accent); }
+.plan-day.open b { color: #fff; }
+.plan-activity { margin: 10px 0 0; font-size: 14px; line-height: 1.45; }
+
+/* Mistake types as bubbles sized by count */
+.bubbles { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.bubble-cat {
+  --size: 1; width: calc(var(--size) * 92px); aspect-ratio: 1; border-radius: 50%; background: var(--accent-soft);
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+}
+.bubble-cat span { font-size: calc(var(--size) * 26px); line-height: 1; }
+.bubble-cat b { font-size: 16px; color: var(--accent); }
+.bubble-cat small { font-size: 10px; font-weight: 700; color: var(--muted); }
+
+/* Latest fixes and words, one line each */
+.mini-fix, .mini-word {
+  display: flex; align-items: baseline; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); font-size: 15px;
+  width: 100%; text-align: left; min-width: 0;
+}
+.mini-fix:first-of-type { border-top: 0; }
+.mini-fix s { color: var(--warn); opacity: 0.75; }
+.mini-fix span { color: var(--muted); }
+.mini-fix b { color: var(--accent); }
+.mini-word { border-left: 0; border-right: 0; border-bottom: 0; background: none; }
+.mini-word .ico { color: var(--accent); flex: none; align-self: center; }
+.mini-word span { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* ---------- Pronunciation colors: how clearly each word was heard ---------- */
 .w { border-radius: 4px; padding: 0 1px; cursor: pointer; transition: background 0.2s; text-decoration-thickness: 2px; text-underline-offset: 4px; }

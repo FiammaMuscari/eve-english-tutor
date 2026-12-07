@@ -26,7 +26,7 @@ function App() {
       </header>
       {/* Keep Talk mounted so the conversation survives tab switches. */}
       <main style={{ display: tab === "talk" ? "flex" : "none" }}>
-        <Talk />
+        <Talk active={tab === "talk"} />
       </main>
       {tab === "progress" && (
         <main>

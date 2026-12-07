@@ -50,7 +50,9 @@ export default defineHook({
         data.turns += 1;
         recordSpeech(data, clarity, unclear.map((u) => u.word), at);
       });
-      if (!learner) return;
+      // Pronunciation attempts repeat a given phrase, and tiny replies ("yes", "okay") have no
+      // grammar to check: skip the model call so the local model stays free for the next reply.
+      if (!learner || /target "/.test(raw) || learner.split(/\s+/).length < 3) return;
 
       try {
         const analysis = await analyzeTurn(learner, tutor, ctx.occurrence.abortSignal);

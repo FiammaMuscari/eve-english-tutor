@@ -1,4 +1,4 @@
-# Starts everything Coach needs, each in its own window:
+# Starts everything Flamingo needs, each in its own window:
 #   1. Ollama (the brain)          http://localhost:11434
 #   2. Voice server (Whisper+Kokoro) http://localhost:8000
 #   3. Web app + eve agent          http://localhost:5173  (opens in your browser)

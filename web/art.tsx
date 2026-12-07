@@ -1,3 +1,5 @@
+import { useId } from "react";
+
 /**
  * Flamingo's cast: simple flat illustrations, drawn as inline SVG so they scale and theme.
  * Used big on the start button and faint in the background of cards and banners.
@@ -89,22 +91,24 @@ export function FlamingoF({ className }: ArtProps) {
 
 /** Sunset lagoon that fills the orb behind Flamingo. */
 export function LagoonArt({ className }: ArtProps) {
+  // Unique gradient ids: the same id in a hidden copy (display:none) would make Chrome paint nothing.
+  const id = useId().replace(/:/g, "");
   return (
     <svg className={className} viewBox="0 0 200 200" preserveAspectRatio="xMidYMid slice" aria-hidden>
       <defs>
-        <linearGradient id="lagoon-sky" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${id}-sky`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#ffd6e3" />
           <stop offset="1" stopColor="#ffe9d2" />
         </linearGradient>
-        <linearGradient id="lagoon-water" x1="0" y1="0" x2="0" y2="1">
+        <linearGradient id={`${id}-water`} x1="0" y1="0" x2="0" y2="1">
           <stop offset="0" stopColor="#a9dfe9" />
           <stop offset="1" stopColor="#72c0d3" />
         </linearGradient>
       </defs>
-      <rect width="200" height="200" fill="url(#lagoon-sky)" />
+      <rect width="200" height="200" fill={`url(#${id}-sky)`} />
       <circle cx="146" cy="96" r="24" fill="#fff4d6" />
       <path d="M0 132 C30 112 60 116 90 126 C120 114 160 110 200 128 V140 H0z" fill="#f4b3c7" opacity=".7" />
-      <rect y="136" width="200" height="64" fill="url(#lagoon-water)" />
+      <rect y="136" width="200" height="64" fill={`url(#${id}-water)`} />
       <path d="M128 148 h36 M40 158 h28 M140 172 h22 M24 180 h18" stroke="#fff" strokeWidth="2.5" strokeLinecap="round" opacity=".55" />
       <path d="M12 200 C14 170 16 150 22 128 M22 200 C24 176 30 160 36 144" stroke="#6aa97a" strokeWidth="3.5" strokeLinecap="round" fill="none" />
       <ellipse cx="22" cy="126" rx="3.5" ry="9" fill="#9c6f48" />
