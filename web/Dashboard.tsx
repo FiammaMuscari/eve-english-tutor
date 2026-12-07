@@ -292,9 +292,11 @@ export function Dashboard() {
             {data.topCategories.slice(0, 6).map((c) => {
               const [emoji, label] = CATEGORY[c.category] ?? ["✨", c.category];
               return (
-                <div key={c.category} className="bubble-cat" style={{ ["--size" as string]: String(0.6 + (0.4 * c.count) / maxCat) }}>
-                  <span>{emoji}</span>
-                  <b>{c.count}</b>
+                <div key={c.category} className="bubble-cat" style={{ ["--size" as string]: String(0.7 + (0.3 * c.count) / maxCat) }}>
+                  <div className="bubble-dot">
+                    <span>{emoji}</span>
+                    <b>{c.count}</b>
+                  </div>
                   <small>{label}</small>
                 </div>
               );

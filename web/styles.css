@@ -284,14 +284,25 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .plan-activity { margin: 10px 0 0; font-size: 14px; line-height: 1.45; }
 
 /* Mistake types as bubbles sized by count */
-.bubbles { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
-.bubble-cat {
-  --size: 1; width: calc(var(--size) * 92px); aspect-ratio: 1; border-radius: 50%; background: var(--accent-soft);
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0;
+.bubbles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 8px; }
+.bubble-cat { --size: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
+.bubble-cat > .bubble-dot {
+  /* fixed slot so every row lines up; the circle inside scales with the count */
+  position: relative; width: 64px; height: 64px; display: grid; place-items: center;
 }
-.bubble-cat span { font-size: calc(var(--size) * 26px); line-height: 1; }
-.bubble-cat b { font-size: 16px; color: var(--accent); }
-.bubble-cat small { font-size: 10px; font-weight: 700; color: var(--muted); }
+.bubble-dot::before {
+  content: ""; position: absolute; width: calc(var(--size) * 64px); height: calc(var(--size) * 64px);
+  border-radius: 50%; background: var(--accent-soft); left: 50%; top: 50%; transform: translate(-50%, -50%);
+}
+.bubble-dot span { position: relative; font-size: calc(var(--size) * 28px); line-height: 1; }
+.bubble-dot b {
+  position: absolute; top: 2px; right: 2px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 10px;
+  background: var(--accent); color: #fff; font-size: 12px; line-height: 20px; text-align: center;
+}
+.bubble-cat small {
+  max-width: 100%; font-size: 12px; font-weight: 700; color: var(--muted);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
 
 /* Latest fixes and words, one line each */
 .mini-fix, .mini-word {
