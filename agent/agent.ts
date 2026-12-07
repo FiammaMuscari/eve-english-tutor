@@ -1,6 +1,7 @@
 import { defineAgent } from "eve";
+import { coachModel } from "./lib/model";
 
 export default defineAgent({
-  model: "openai/gpt-6-luna-fast",
-  reasoning: "high",
+  description: "Coach: a warm, voice-first English conversation tutor for Spanish speakers.",
+  ...coachModel(),
 });

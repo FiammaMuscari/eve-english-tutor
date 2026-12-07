@@ -9,3 +9,9 @@ node_modules
 dist
 .DS_Store
 *.tsbuildinfo
+
+# Coach learning data (mistakes, vocab, memory)
+.data
+voice-server/.venv
+voice-server/models
+__pycache__

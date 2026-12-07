@@ -1,0 +1,6 @@
+faster-whisper
+kokoro-onnx
+fastapi
+uvicorn[standard]
+python-multipart
+soundfile
