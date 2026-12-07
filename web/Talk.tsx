@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEveAgent } from "eve/react";
 import { CapybaraArt, FlamingoArt, LagoonArt, LeavesArt } from "./art";
-import { ChatIcon, MicIcon, RestartIcon, SlidersIcon, SpeakerIcon, StopIcon, TypeIcon } from "./icons";
+import { ChatIcon, MicIcon, RestartIcon, SkipIcon, SlidersIcon, SpeakerIcon, StopIcon, TypeIcon } from "./icons";
 import { audioContext, level } from "./meter";
 import {
   browserSttAvailable,
@@ -339,6 +339,8 @@ export function Talk() {
   /** Flamingo's feedback on the current phrase (cleared when a new phrase comes). */
   const [feedback, setFeedback] = useState<string | null>(null);
   const recentPhrases = useRef<string[]>([]);
+  /** Bumped on every restart: async steps from an older round check it and stop. */
+  const round = useRef(0);
   const [panel, setPanel] = useState<"none" | "settings" | "history" | "type" | "tip">("none");
   const [, setScored] = useState(0); // bumps when background scores arrive, to repaint colors
   const [tip, setTip] = useState<{ word: string; text: string | null } | null>(null);
@@ -401,12 +403,15 @@ export function Talk() {
   }
 
   /** After Flamingo's feedback: a new phrase if it went well (or after 2 retries), else the same one. */
-  async function advanceDrill() {
+  async function advanceDrill(myRound: number) {
+    if (myRound !== round.current) return;
     const score = lastScore.current;
     lastScore.current = null;
     const current = drillRef.current;
-    if (!current || score === null || score >= 0.85 || current.tries >= 2) await say(await nextPhrase());
-    else {
+    if (!current || score === null || score >= 0.85 || current.tries >= 2) {
+      const next = await nextPhrase();
+      if (myRound === round.current) await say(next);
+    } else {
       setDrill({ ...current, tries: current.tries + 1 });
       await say(current.phrase);
     }
@@ -414,12 +419,14 @@ export function Talk() {
 
   // When Flamingo finishes a reply, read it aloud (and in practice, serve the next phrase).
   useEffect(() => {
-    if (prevStatus.current === "busy" && agent.status === "idle" && lastFlamingo)
+    if (prevStatus.current === "busy" && agent.status === "idle" && lastFlamingo) {
+      const myRound = round.current;
       void (async () => {
         if (practice) setFeedback(lastFlamingo.text);
         await say(lastFlamingo.text);
-        if (practice) await advanceDrill();
+        if (practice) await advanceDrill(myRound);
       })();
+    }
     prevStatus.current = agent.status;
   }, [agent.status]);
 
@@ -439,15 +446,42 @@ export function Talk() {
     }
   }
 
-  function begin() {
+  function begin(chosen = topic) {
     audioContext(); // unlock audio on this tap so Flamingo can speak
-    setSessionTopic(topic);
+    const myRound = ++round.current;
+    setSessionTopic(chosen);
     setDrill(null);
     setFeedback(null);
     lastScore.current = null;
     // Pronunciation practice starts right away with a phrase: no greeting to wait for.
-    if (topic === "pronunciation") void nextPhrase().then(say);
-    else void send(topic ? `[start: ${topic}]` : "[start]");
+    if (chosen === "pronunciation")
+      void nextPhrase().then((p) => {
+        if (myRound === round.current) return say(p);
+      });
+    else void send(chosen ? `[start: ${chosen}]` : "[start]");
+  }
+
+  /** Stop everything from the current round (voice, pending steps) and clear the chat. */
+  function reset() {
+    round.current++;
+    stopSpeaking();
+    setSpeaking(false);
+    setPanel("none");
+    setDrill(null);
+    setFeedback(null);
+    lastScore.current = null;
+    agent.newSession();
+  }
+
+  /** Practice: skip to another phrase. */
+  function skipPhrase() {
+    const myRound = ++round.current;
+    stopSpeaking();
+    setSpeaking(false);
+    lastScore.current = null;
+    void nextPhrase().then((p) => {
+      if (myRound === round.current) return say(p);
+    });
   }
 
   /** Tap a colored word: how to say it (neutral Spanish) and hear it. */
@@ -553,7 +587,7 @@ export function Talk() {
         <LeavesArt className="deco deco-leaves-l" />
         <LeavesArt className="deco deco-leaves-r" />
         <CapybaraArt className="deco deco-capy" />
-        <Orb mode="idle" synthetic={false} onClick={begin} label="Start talking with Flamingo" />
+        <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" />
         <p className="tap">Tap Flamingo</p>
         <div className="topics" role="radiogroup" aria-label="Topic">
           {TOPICS.map((t) => (
@@ -585,9 +619,16 @@ export function Talk() {
       <LeavesArt className="deco deco-leaves-r" />
 
       {sessionTopic && (
-        <span className="topic-badge">
-          {TOPICS.find((t) => t.id === sessionTopic)?.emoji} {TOPICS.find((t) => t.id === sessionTopic)?.label}
-        </span>
+        <button
+          className="topic-badge"
+          title="Cambiar de tema"
+          onClick={() => {
+            reset();
+            setSessionTopic("");
+          }}
+        >
+          {TOPICS.find((t) => t.id === sessionTopic)?.emoji} {TOPICS.find((t) => t.id === sessionTopic)?.label} ▾
+        </button>
       )}
       {practice ? (
         <div className="practice" aria-live="polite">
@@ -676,10 +717,17 @@ export function Talk() {
           <ChatIcon />
           <small>Chat</small>
         </button>
-        <button className={`icon ${panel === "type" ? "on" : ""}`} onClick={() => setPanel(panel === "type" ? "none" : "type")}>
-          <TypeIcon />
-          <small>Escribir</small>
-        </button>
+        {practice ? (
+          <button className="icon" onClick={skipPhrase} disabled={listening || transcribing}>
+            <SkipIcon />
+            <small>Otra</small>
+          </button>
+        ) : (
+          <button className={`icon ${panel === "type" ? "on" : ""}`} onClick={() => setPanel(panel === "type" ? "none" : "type")}>
+            <TypeIcon />
+            <small>Escribir</small>
+          </button>
+        )}
         <button
           className={`mic ${listening ? "on" : ""}`}
           disabled={transcribing || busy || agent.status === "resuming"}
@@ -695,11 +743,10 @@ export function Talk() {
         <button
           className="icon"
           onClick={() => {
-            stopSpeaking();
-            setSpeaking(false);
-            setSessionTopic("");
-            setDrill(null);
-            agent.newSession();
+            // Start over right away, same topic (change topic from the badge at the top).
+            const again = sessionTopic;
+            reset();
+            begin(again);
           }}
         >
           <RestartIcon />

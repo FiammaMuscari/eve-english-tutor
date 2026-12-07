@@ -79,3 +79,10 @@ export const ProgressIcon = (p: IconProps) => (
     <path d="M4 20V10M10 20V4M16 20v-7M21 20H3" />
   </Svg>
 );
+
+export const SkipIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M5 5.5l9 6.5-9 6.5z" />
+    <path d="M18.5 5.5v13" />
+  </Svg>
+);
