@@ -22,3 +22,22 @@ export function turnPause(text: string, practice = false): number {
 
 /** Hands-free closes the mic after this long with nothing said at all. */
 export const SILENCE_CLOSE_MS = 15_000;
+
+/** Topic chats: "Siguiente" moves on by itself after this long without an answer. */
+export const NEXT_MS = 60_000;
+
+/**
+ * Whether the "Siguiente" clock is ticking. It waits whenever the learner might be busy with
+ * the exercise: talking, Flamingo thinking or speaking, a panel open, or a translation still
+ * loading ("Traduciendo…"): the exercise never changes under their eyes.
+ */
+export function nextClockRuns(s: {
+  topicChat: boolean;
+  hasExercise: boolean;
+  mode: "idle" | "listening" | "transcribing" | "thinking" | "speaking";
+  panelOpen: boolean;
+  translating: boolean;
+  hidden: boolean;
+}): boolean {
+  return s.topicChat && s.hasExercise && s.mode === "idle" && !s.panelOpen && !s.translating && !s.hidden;
+}

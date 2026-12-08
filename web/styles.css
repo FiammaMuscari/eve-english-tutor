@@ -260,6 +260,19 @@ main { flex: 1; display: flex; flex-direction: column; }
   .dock .icon small { font-size: 11px; letter-spacing: 0; }
 }
 .mic .ico { width: 40px; height: 40px; }
+/* "Siguiente" in topic chats: a small clock on the corner, the ring empties over a minute */
+.icon .ico-wrap { position: relative; display: block; line-height: 0; }
+.next-clock {
+  position: absolute; top: -7px; right: -9px; width: 25px; height: 25px; border-radius: 50%;
+  display: grid; place-items: center; font-size: 10px; font-weight: 800; line-height: 1;
+  font-variant-numeric: tabular-nums; color: var(--tint-ink);
+  background:
+    radial-gradient(closest-side, var(--panel) 74%, transparent 77% 100%),
+    conic-gradient(var(--tint-ink) calc(var(--left, 1) * 360deg), color-mix(in srgb, var(--tint-ink) 18%, transparent) 0);
+  transition: opacity 0.25s ease;
+}
+.next-clock.paused { opacity: 0.55; }
+.sheet.history .type-here { align-self: flex-end; margin-bottom: 4px; }
 .replay .ico, .tip-word .ico { width: 20px; height: 20px; vertical-align: -4px; }
 nav .ico { width: 20px; height: 20px; display: block; }
 /* The big mic: a pink pebble with Flamingo's cartoon outline; gold while it listens, like the orb */

@@ -1,7 +1,7 @@
 import { defineHook } from "eve/hooks";
 import { deliveries, parts } from "eve/events";
 import { analyzeTurn } from "../lib/analyze";
-import { isStart, parseClarity, parseUnclear, stripNotes } from "../lib/markers";
+import { isNext, isStart, parseClarity, parseUnclear, stripNotes } from "../lib/markers";
 import { markPracticed, newId, recordSpeech, updateData } from "../lib/store";
 import type { SpeechSample } from "../lib/proficiency";
 
@@ -25,7 +25,8 @@ export default defineHook({
         .join("\n")
         .trim();
       // Internal prompts from the dashboard and schedules mention the planner subagent.
-      if (!raw || /planner subagent/i.test(raw)) return;
+      // "Siguiente" says nothing about their English: no XP, no sample.
+      if (!raw || /planner subagent/i.test(raw) || isNext(raw)) return;
 
       const tutor = parts(ctx.view, { turnId, kind: "text" })
         .filter((p) => p.phase === "reply")

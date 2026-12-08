@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isMobile } from "../web/device";
 import { recognitionMessage } from "../web/voice";
 import { Transcript, type RecognitionResult } from "../web/transcript";
-import { turnPause } from "../web/turn";
+import { nextClockRuns, turnPause } from "../web/turn";
 
 describe("speech recognition errors", () => {
   it("explains a blocked mic", () => {
@@ -80,5 +80,25 @@ describe("when you're done talking (hands-free)", () => {
   it("is quick for a practice phrase, and never ends a turn with nothing said", () => {
     expect(turnPause("Good morning", true)).toBeLessThan(2000);
     expect(turnPause("   ")).toBe(Infinity);
+  });
+});
+
+describe('"Siguiente" in topic chats: a one-minute clock that never moves the exercise too soon', () => {
+  const calm = { topicChat: true, hasExercise: true, mode: "idle" as const, panelOpen: false, translating: false, hidden: false };
+  it("ticks only while the exercise just sits there", () => {
+    expect(nextClockRuns(calm)).toBe(true);
+  });
+  it.each([
+    ["you're talking", { mode: "listening" as const }],
+    ["your words are being read", { mode: "transcribing" as const }],
+    ["Flamingo is thinking", { mode: "thinking" as const }],
+    ["Flamingo is speaking", { mode: "speaking" as const }],
+    ["a panel is open", { panelOpen: true }],
+    ['it says "Traduciendo…"', { translating: true }],
+    ["the app is in the background", { hidden: true }],
+    ["it's free chat or pronunciation", { topicChat: false }],
+    ["there's no exercise yet", { hasExercise: false }],
+  ])("waits while %s", (_, change) => {
+    expect(nextClockRuns({ ...calm, ...change })).toBe(false);
   });
 });

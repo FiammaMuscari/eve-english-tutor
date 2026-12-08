@@ -1,6 +1,6 @@
 import { defineDynamic, defineInstructions } from "eve/instructions";
 import { deliveries } from "eve/events";
-import { isStart, startTopic } from "../lib/markers";
+import { isNext, isStart, startTopic } from "../lib/markers";
 import { pickPhrase } from "../lib/phrases";
 import { isScene, SCENES, type SceneName } from "../lib/scenes";
 import { progressSummary, readData } from "../lib/store";
@@ -55,7 +55,7 @@ export default defineDynamic(async (ctx) => {
   // What kind of turn this is decides which notes the model sees: a small model mixes in whatever
   // it's shown, so an opening gets only the opening notes (no drills, hard words or corrections).
   const said = ctx.turn.input.map((part) => (part.kind === "text" ? part.text : "")).join(" ").trim();
-  const kind: TurnKind = isStart(said) ? "opening" : /target "/.test(said) ? "practice" : "chat";
+  const kind: TurnKind = isStart(said) ? "opening" : isNext(said) ? "next" : /target "/.test(said) ? "practice" : "chat";
   const session = sessionInfo(ctx.view);
   const scene = kind === "practice" ? "pronunciation" : session.scene;
   const content = await ctx.memo(`learner-progress:${ctx.turn.id}`, async () =>
@@ -120,7 +120,7 @@ function sceneNotes(scene: SceneName) {
 ${SCENES[scene].content}`;
 }
 
-type TurnKind = "opening" | "practice" | "chat";
+type TurnKind = "opening" | "practice" | "chat" | "next";
 
 async function buildContent(kind: TurnKind, scene: SceneName | null = null, turns = 0) {
   const p = progressSummary(await readData());
@@ -152,6 +152,16 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
           .map((g) => `  - ${g.slice(0, 90)}`)
           .join("\n")}`,
       );
+    return lines.join("\n");
+  }
+  if (kind === "next") {
+    lines.push(
+      "- THE LEARNER TAPPED NEXT: they want to move on without answering. Never skip an exercise without its " +
+        'solution: first, in ONE short sentence, show how they could have answered your last question or task, at ' +
+        'their level ("You could say: …"). Then give the next exercise on the same topic, one step deeper: ONE ' +
+        "question or tiny task. Nothing else: no correction (they said nothing), no Say:, no tip.",
+    );
+    if (scene && scene !== "pronunciation") lines.push(`- The topic of this chat: ${TOPIC[scene]}.`);
     return lines.join("\n");
   }
   if (kind === "practice") {

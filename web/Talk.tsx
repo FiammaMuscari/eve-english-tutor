@@ -17,7 +17,7 @@ import {
   type VoiceStatus,
   type WordScore,
 } from "./voice";
-import { SILENCE_CLOSE_MS, turnPause } from "./turn";
+import { NEXT_MS, nextClockRuns, SILENCE_CLOSE_MS, turnPause } from "./turn";
 import { compare, grade, isEcho, norm, PASS, type Attempt } from "./practice";
 import { setSound, SPEEDS, useSound, VOICES } from "./sound";
 import { useInstall } from "./install";
@@ -29,6 +29,8 @@ type Mode = "idle" | "listening" | "transcribing" | "thinking" | "speaking";
 
 // Hidden notes for the agent (must match agent/lib/markers.ts).
 const START_RE = /^\[start(?::\s*[\w-]+)?\]$/;
+/** "Siguiente" in a topic chat: Flamingo shows the solution, then the next exercise. */
+const NEXT_RE = /^\[next\]$/;
 const SPANISH_NOTE = /\n*\[I said this in Spanish[\s\S]*?\]/g;
 const SPEECH_CHECK = /\n*\[Speech check:([^\]]*)\]/;
 const cleanText = (text: string) => text.replace(SPEECH_CHECK, "").replace(SPANISH_NOTE, "").trim();
@@ -194,6 +196,25 @@ function Clarity({ text }: { text: string }) {
 
 const translations = new Map<string, Promise<string>>();
 
+/** Translations still loading on screen ("Traduciendo…"): the "Siguiente" clock waits for them. */
+const loading = new Set<symbol>();
+const loadingListeners = new Set<() => void>();
+function markLoading(key: symbol, on: boolean) {
+  if (on) loading.add(key);
+  else loading.delete(key);
+  for (const listener of loadingListeners) listener();
+}
+function useTranslating() {
+  const [busy, setBusy] = useState(loading.size > 0);
+  useEffect(() => {
+    const update = () => setBusy(loading.size > 0);
+    loadingListeners.add(update);
+    update();
+    return () => void loadingListeners.delete(update);
+  }, []);
+  return busy;
+}
+
 /** Spanish translation, cached. Resolves "" on failure, and failures are never cached (tap again = retry). */
 function translate(text: string) {
   if (!translations.has(text))
@@ -240,6 +261,13 @@ function Translatable({
   const clean = cleanText(text);
   // A new line forgets the old translation; closing keeps it, so it can fade out instead of vanishing.
   useEffect(() => setEs(null), [clean]);
+  const waiting = open && es === null;
+  useEffect(() => {
+    if (!waiting) return;
+    const key = Symbol(clean);
+    markLoading(key, true);
+    return () => markLoading(key, false);
+  }, [waiting]);
   useEffect(() => {
     if (!open) return;
     let alive = true; // a slow answer for an older line must not land under this one
@@ -438,14 +466,15 @@ export function Talk({ active = true }: { active?: boolean }) {
   const [reviewHeld, setReviewHeld] = useState(false);
   const prevStatus = useRef(agent.status);
 
-  const messages = (agent.messages as unknown as Msg[])
-    .map((m) => ({ ...m, text: textOf(m) }))
-    .filter((m) => m.text && !START_RE.test(m.text));
+  const allMessages = (agent.messages as unknown as Msg[]).map((m) => ({ ...m, text: textOf(m) }));
+  const messages = allMessages.filter((m) => m.text && !START_RE.test(m.text) && !NEXT_RE.test(m.text));
   const busy = agent.status === "busy";
   const started = messages.length > 0 || busy || sessionTopic === "pronunciation";
   useWakeLock(started && active);
   const lastFlamingo = [...messages].reverse().find((m) => m.role === "assistant");
-  const lastMine = [...messages].reverse().find((m) => m.role === "user");
+  // After "Siguiente" your line is empty: the new exercise hasn't been answered yet.
+  const lastUser = [...allMessages].reverse().find((m) => m.role === "user" && m.text);
+  const lastMine = lastUser && NEXT_RE.test(lastUser.text) ? undefined : [...messages].reverse().find((m) => m.role === "user");
   // Pronunciation practice: the app picks each phrase; in chat, Flamingo may ask with Say: "…".
   const practice = sessionTopic === "pronunciation";
   const target = practice ? drill?.phrase : lastFlamingo ? PHRASE_RE.exec(lastFlamingo.text)?.[1]?.trim() : undefined;
@@ -460,6 +489,59 @@ export function Talk({ active = true }: { active?: boolean }) {
         : speaking
           ? "speaking"
           : "idle";
+
+  // Topic chats (Charla, Trabajo, Viajes, Comida): "Siguiente" shows the solution and the next
+  // exercise, by tap or after a minute. The minute only runs while the exercise just sits there.
+  const topicChat = !!sessionTopic && !practice;
+  const translating = useTranslating();
+  const nextLeftRef = useRef(NEXT_MS);
+  const [nextLeft, setNextLeft] = useState(NEXT_MS);
+  // Each new exercise from Flamingo gets a full minute.
+  useEffect(() => {
+    nextLeftRef.current = NEXT_MS;
+    setNextLeft(NEXT_MS);
+  }, [lastFlamingo?.id]);
+  const clockRuns = nextClockRuns({
+    topicChat,
+    hasExercise: !!lastFlamingo && agent.status === "idle",
+    mode,
+    panelOpen: panel !== "none",
+    translating,
+    hidden: !active,
+  });
+  useEffect(() => {
+    if (!clockRuns) return;
+    let last = performance.now();
+    const timer = setInterval(() => {
+      const now = performance.now();
+      if (!document.hidden) nextLeftRef.current = Math.max(0, nextLeftRef.current - (now - last));
+      last = now;
+      setNextLeft(Math.ceil(nextLeftRef.current / 1000) * 1000); // a repaint per second, not per tick
+      if (nextLeftRef.current <= 0) {
+        clearInterval(timer);
+        goNext();
+      }
+    }, 250);
+    return () => clearInterval(timer);
+  }, [clockRuns]);
+
+  /** Topic chat: the solution to this exercise, then the next one (never a skip without it). */
+  function goNext() {
+    if (agent.status !== "idle") return;
+    round.current++; // pending steps of the old exercise (opening the mic) stop here
+    stopSpeaking();
+    setSpeaking(false);
+    if (listeningRef.current) {
+      listener.current?.cancel();
+      setListening(false);
+      setLive("");
+    }
+    setPanel("none");
+    nextLeftRef.current = NEXT_MS;
+    setNextLeft(NEXT_MS);
+    void send("[next]");
+  }
+
   useEffect(() => {
     // Load Kokoro on the server while the learner picks a topic: the first line then plays at once.
     warmUpVoice();
@@ -1140,6 +1222,23 @@ export function Talk({ active = true }: { active?: boolean }) {
             <SkipIcon />
             <small>Otra</small>
           </button>
+        ) : topicChat ? (
+          <button
+            className="icon t-gold next"
+            onClick={goNext}
+            disabled={busy || agent.status === "resuming" || !lastFlamingo}
+            style={{ ["--left" as string]: String(nextLeft / NEXT_MS) }}
+            title="Ver la solución y pasar al siguiente ejercicio"
+            aria-label={`Siguiente: solución y otro ejercicio (en ${Math.ceil(nextLeft / 1000)} s)`}
+          >
+            <span className="ico-wrap">
+              <SkipIcon />
+              <span className={`next-clock ${clockRuns ? "" : "paused"}`} aria-hidden>
+                {Math.ceil(nextLeft / 1000)}
+              </span>
+            </span>
+            <small>Siguiente</small>
+          </button>
         ) : (
           <button className={`icon t-gold ${panel === "type" ? "on" : ""}`} onClick={() => setPanel(panel === "type" ? "none" : "type")}>
             <TypeIcon />
@@ -1189,6 +1288,11 @@ export function Talk({ active = true }: { active?: boolean }) {
 
       {panel === "history" && (
         <div className="sheet history">
+          {topicChat && (
+            <button className="start-settings type-here" onClick={() => setPanel("type")}>
+              <TypeIcon className="ico tiny" /> Escribir
+            </button>
+          )}
           {messages.map((m) => (
             <div key={m.id} className={`bubble ${m.role}`}>
               {m.role === "user" ? (

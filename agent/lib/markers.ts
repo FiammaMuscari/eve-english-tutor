@@ -12,6 +12,13 @@ export const isStart = (text: string) => START_RE.test(text.trim());
 export const startTopic = (text: string) => START_RE.exec(text.trim())?.[1] ?? null;
 
 /**
+ * Sent alone when the learner taps "Siguiente" (or its one-minute clock runs out) in a topic chat:
+ * Flamingo gives the solution to the current exercise, then the next one.
+ */
+export const NEXT_RE = /^\[next\]$/;
+export const isNext = (text: string) => NEXT_RE.test(text.trim());
+
+/**
  * `[Speech check: clarity 82%; unclear words: thought (32%), three (40%)]` — how clearly
  * Whisper heard the sentence, and the low-confidence words (likely mispronounced).
  */
