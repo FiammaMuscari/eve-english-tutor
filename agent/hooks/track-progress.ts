@@ -3,6 +3,7 @@ import { deliveries, parts } from "eve/events";
 import { analyzeTurn } from "../lib/analyze";
 import { isStart, parseClarity, parseUnclear, stripNotes } from "../lib/markers";
 import { markPracticed, newId, recordSpeech, updateData } from "../lib/store";
+import type { SpeechSample } from "../lib/proficiency";
 
 /**
  * After every conversation turn:
@@ -53,10 +54,21 @@ export default defineHook({
       // Pronunciation attempts repeat a given phrase, and tiny replies ("yes", "okay") have no
       // grammar to check: skip the model call so the local model stays free for the next reply.
       if (!learner || /target "/.test(raw) || learner.split(/\s+/).length < 3) return;
+      // A turn said in Spanish says nothing about their English level.
+      const english = !raw.includes("[I said this in Spanish");
+      const addSample = (data: { samples: SpeechSample[] }, sample: SpeechSample) => {
+        if (english) data.samples = [...(data.samples ?? []), sample].slice(-120);
+      };
 
       try {
         const analysis = await analyzeTurn(learner, tutor, ctx.occurrence.abortSignal);
         await updateData((data) => {
+          addSample(data, {
+            at,
+            text: learner,
+            mistakes: analysis.mistakes.length,
+            judged: analysis.level === "unclear" ? undefined : analysis.level,
+          });
           // Skip mistakes Flamingo already logged itself in this turn (same original text).
           const recent = new Set(data.mistakes.slice(-20).map((m) => m.original.toLowerCase()));
           for (const m of analysis.mistakes)
@@ -73,6 +85,7 @@ export default defineHook({
         );
       } catch (err) {
         console.warn("[flamingo] progress analysis failed", err);
+        await updateData((data) => addSample(data, { at, text: learner })).catch(() => {});
       }
     },
   },

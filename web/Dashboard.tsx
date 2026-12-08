@@ -12,7 +12,14 @@ type Progress = {
   totals: { mistakes: number; vocab: number; sessions: number; practiceDays: number };
   streakDays: number;
   level: number;
-  cefr: string;
+  cefr: string | null;
+  english: {
+    cefr: string | null;
+    confidence: string | null;
+    samples: number;
+    needs: { samples: number; words: number };
+    signals: { key: string; label: string; value: string; score: number }[];
+  };
   xp: number;
   nextLevelXp: number;
   levelProgress: number;
@@ -155,11 +162,11 @@ export function Dashboard() {
         </div>
         <div className="hero-text">
           <span className="hero-level">Nivel {data.level}</span>
-          <span className="cefr">{data.cefr}</span>
           <span className="xp-small">
-            {data.xp} / {data.nextLevelXp} XP
+            {data.xp} / {data.nextLevelXp} XP de práctica
           </span>
         </div>
+        <EnglishLevel e={data.english} />
       </div>
 
       <div className="tiles">
@@ -336,5 +343,45 @@ export function Dashboard() {
         </article>
       )}
     </section>
+  );
+}
+
+const BANDS = ["A1", "A2", "B1", "B2", "C1"];
+
+/** Their measured English level: or how much they still need to say before there is one. */
+function EnglishLevel({ e }: { e: Progress["english"] }) {
+  const [open, setOpen] = useState(false);
+  if (!e.cefr) {
+    const left = Math.max(e.needs.samples, Math.ceil(e.needs.words / 10));
+    return (
+      <span className="english measuring">
+        Midiendo tu inglés: habla {left} {left === 1 ? "frase más" : "frases más"} en inglés
+      </span>
+    );
+  }
+  return (
+    <>
+      <button type="button" className="english" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <span className="cefr">{e.cefr}</span>
+        <span>
+          inglés estimado · confianza {e.confidence}
+          <small> ({e.samples} frases) {open ? "▴" : "▾"}</small>
+        </span>
+      </button>
+      {open && (
+        <ul className="signals">
+          {e.signals.map((s) => (
+            <li key={s.key}>
+              <span>{s.label}</span>
+              <b>{s.value}</b>
+              <i>{BANDS[Math.round(s.score)]}</i>
+            </li>
+          ))}
+          <li className="signals-note">
+            Lo calculo con lo que dices en inglés (tus últimas 40 frases), no con cuánto practicas.
+          </li>
+        </ul>
+      )}
+    </>
   );
 }

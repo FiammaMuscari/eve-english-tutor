@@ -45,7 +45,7 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
 |---|---|---|
 | Brain | Gemini free tier (`gemini-3.5-flash-lite`, falls back to other free Gemini models when busy), or Ollama `qwen3:8b` on your GPU | Gemini free tier |
 | Speech → text | Whisper `large-v3-turbo` (GPU if available, else CPU) + Chrome/Edge live preview | Browser Web Speech API |
-| Text → speech | Kokoro (`kokoro-onnx`) | Browser Web Speech API |
+| Text → speech | Kokoro (`kokoro-onnx`) on the voice server | The same Kokoro voice, generated inside the app's Vercel function (`kokoro-js`, full-precision model, one sentence at a time); the device voice only if it doesn't answer in time |
 | App | Installable PWA (works offline for the app shell) | Same |
 
 `FLAMINGO_MODEL_PROVIDER` picks the brain (`gemini`, `ollama` or `gateway`); see [.env.example](.env.example).

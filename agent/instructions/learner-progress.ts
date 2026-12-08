@@ -89,7 +89,17 @@ type TurnKind = "opening" | "practice" | "chat";
 async function buildContent(kind: TurnKind) {
   const p = progressSummary(await readData());
   const lines: string[] = ["# Learner progress (live data, for you only)"];
-  lines.push(`- Level ${p.level} (${p.cefr}). Speak at this level: ${STYLE[p.cefr]}`);
+  const e = p.english;
+  if (p.cefr)
+    lines.push(
+      `- Their English is about ${p.cefr} (measured from ${e.samples} things they said, confidence ${e.confidence}). ` +
+        `Speak at this level: ${STYLE[p.cefr]} If they clearly show more or less, follow what they show.`,
+    );
+  else
+    lines.push(
+      "- Their English level isn't measured yet. Start with clear, natural, simple English (A2-B1) and adapt " +
+        "to what they show. Invite them to talk in full sentences: that's how the level gets measured.",
+    );
   if (p.profile.length) lines.push(`- What you know about the learner: ${p.profile.join(" ")}`);
 
   if (kind === "opening") {

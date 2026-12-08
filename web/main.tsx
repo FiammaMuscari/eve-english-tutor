@@ -1,3 +1,4 @@
+import "./install"; // first: catches Chrome's install prompt before anything renders
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Talk } from "./Talk";

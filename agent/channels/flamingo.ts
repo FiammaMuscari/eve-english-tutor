@@ -1,12 +1,14 @@
 import { defineChannel, GET, POST } from "eve/channels";
 import { spanishMarks } from "../lib/spanish";
 import { markPracticed, progressSummary, readData, recordSpeech, today, updateData } from "../lib/store";
+import { clampSpeed, isVoiceId, loadKokoro, synthesizeWav } from "../lib/tts";
 
 /**
  * Flamingo's own HTTP routes, used by the web app:
  * - dashboard data and "regenerate plan/challenge" buttons
  * - proxies to the local voice services (Whisper STT and Kokoro TTS), so the browser
  *   only talks to one origin. Both speak the OpenAI audio API (e.g. speaches, Kokoro-FastAPI).
+ * - without the voice server (the deployed app), Kokoro runs inside this server (lib/tts.ts).
  */
 
 // Both default to the bundled voice-server/ (scripts/start-voice.ps1), which serves STT and TTS.
@@ -20,6 +22,35 @@ async function reachable(url: string) {
   } catch {
     return false;
   }
+}
+
+/** The voice and speed from a request, checked (only Kokoro voice ids like "af_heart" pass). */
+function voiceOptions(body: { voice?: unknown; speed?: unknown }) {
+  return {
+    voice: isVoiceId(body.voice) ? body.voice : (process.env.KOKORO_VOICE ?? "af_heart"),
+    speed: clampSpeed(body.speed),
+  };
+}
+
+/** One clip as WAV: the voice server on this PC when it runs (GPU, fastest), else Kokoro here. */
+async function speechClip(text: string, voice: string, speed: number): Promise<ArrayBuffer> {
+  if (await localVoiceServer()) {
+    const res = await fetch(`${kokoroUrl()}/v1/audio/speech`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ model: process.env.KOKORO_MODEL ?? "kokoro", voice, speed, input: text, response_format: "wav" }),
+    }).catch(() => null);
+    if (res?.ok) return res.arrayBuffer();
+  }
+  return synthesizeWav(text, voice, speed);
+}
+
+/** Whether the voice server on this PC is up (checked at most every 30 s; never on Vercel). */
+let localCheck = { at: 0, up: Promise.resolve(false) };
+function localVoiceServer() {
+  if (process.env.VERCEL && !process.env.KOKORO_URL) return Promise.resolve(false);
+  if (Date.now() - localCheck.at > 30_000) localCheck = { at: Date.now(), up: reachable(`${kokoroUrl()}/health`) };
+  return localCheck.up;
 }
 
 export default defineChannel({
@@ -145,11 +176,9 @@ export default defineChannel({
     }),
 
     GET("/eve/v1/flamingo/voice-status", async () => {
-      const [stt, tts] = await Promise.all([
-        reachable(`${whisperUrl()}/health`),
-        reachable(`${kokoroUrl()}/health`),
-      ]);
-      return Response.json({ stt, tts });
+      const [stt, local] = await Promise.all([reachable(`${whisperUrl()}/health`), localVoiceServer()]);
+      // Speech always works: the voice server on this PC, or Kokoro inside this server.
+      return Response.json({ stt, tts: true, ttsEngine: local ? "local" : "server" });
     }),
 
     // Speech → text. Body: multipart form with "file" (audio). task=translate turns Spanish into English.
@@ -184,26 +213,69 @@ export default defineChannel({
       });
     }),
 
-    // Text → speech. Body: { text, voice?, speed? } (the app's sound settings). Returns audio (WAV
-    // from the bundled server).
+    // Loads Kokoro into this server instance ahead of time (the app calls it when it opens), so
+    // Flamingo's first line doesn't wait for the model.
+    GET("/eve/v1/flamingo/tts-warm", async () => {
+      if (await localVoiceServer()) return Response.json({ ok: true, engine: "local" });
+      try {
+        await loadKokoro();
+        return Response.json({ ok: true, engine: "server" });
+      } catch (err) {
+        return Response.json({ ok: false, error: String(err) }, { status: 503 });
+      }
+    }),
+
+    // Text → speech, one reply at a time. Body: { parts: string[], voice?, speed? } (the reply split
+    // into clips, and the app's sound settings). Streams each clip as soon as it's made, framed as
+    // a 4-byte length + WAV, so the next clip is being made while the app plays this one: no
+    // pause between sentences, and one request keeps the whole reply on the same warm server.
+    POST("/eve/v1/flamingo/tts-stream", async (request) => {
+      const body = (await request.json()) as { parts?: unknown; voice?: unknown; speed?: unknown };
+      const parts = (Array.isArray(body.parts) ? body.parts : [])
+        .filter((p): p is string => typeof p === "string" && p.trim().length > 0)
+        .slice(0, 20)
+        .map((p) => p.trim().slice(0, 600));
+      if (!parts.length) return new Response("No text", { status: 400 });
+      const { voice, speed } = voiceOptions(body);
+      let cancelled = false;
+      const stream = new ReadableStream<Uint8Array>({
+        async start(controller) {
+          for (const text of parts) {
+            if (cancelled) return;
+            try {
+              const wav = new Uint8Array(await speechClip(text, voice, speed));
+              const head = new Uint8Array(4);
+              new DataView(head.buffer).setUint32(0, wav.byteLength);
+              controller.enqueue(head);
+              controller.enqueue(wav);
+            } catch (err) {
+              console.error("[flamingo] Kokoro failed", err);
+              controller.error(err);
+              return;
+            }
+          }
+          controller.close();
+        },
+        cancel() {
+          cancelled = true; // the learner stopped Flamingo: don't make the rest
+        },
+      });
+      return new Response(stream, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
+    }),
+
+    // Text → speech for one clip. Body: { text, voice?, speed? }. Returns WAV.
     POST("/eve/v1/flamingo/tts", async (request) => {
-      const { text, voice, speed } = (await request.json()) as { text: string; voice?: unknown; speed?: unknown };
-      const res = await fetch(`${kokoroUrl()}/v1/audio/speech`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          model: process.env.KOKORO_MODEL ?? "kokoro",
-          // Only Kokoro voice ids ("af_heart", "bm_george"…) pass through.
-          voice: typeof voice === "string" && /^[a-z]{2}_[a-z]+$/.test(voice) ? voice : (process.env.KOKORO_VOICE ?? "af_heart"),
-          speed: typeof speed === "number" && Number.isFinite(speed) ? Math.min(1.5, Math.max(0.5, speed)) : 1,
-          input: text,
-          response_format: "wav",
-        }),
-      });
-      if (!res.ok) return new Response(await res.text(), { status: 502 });
-      return new Response(res.body, {
-        headers: { "content-type": res.headers.get("content-type") ?? "audio/wav" },
-      });
+      const body = (await request.json()) as { text?: unknown; voice?: unknown; speed?: unknown };
+      const text = typeof body.text === "string" ? body.text.trim().slice(0, 600) : "";
+      if (!text) return new Response("No text", { status: 400 });
+      const { voice, speed } = voiceOptions(body);
+      try {
+        const wav = await speechClip(text, voice, speed);
+        return new Response(wav, { headers: { "content-type": "audio/wav", "cache-control": "no-store" } });
+      } catch (err) {
+        console.error("[flamingo] Kokoro failed", err);
+        return new Response("The voice isn't available right now", { status: 503 });
+      }
     }),
   ],
 });

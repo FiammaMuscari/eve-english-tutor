@@ -9,6 +9,7 @@ import {
   speak,
   startListening,
   stopSpeaking,
+  warmUpVoice,
   type Engine,
   type Heard,
   type Listener,
@@ -16,8 +17,8 @@ import {
   type WordScore,
 } from "./voice";
 import { compare, grade, isEcho, norm, PASS, type Attempt } from "./practice";
-import { onBrowserVoice, warmUpBrowserVoice } from "./browserVoice";
-import { getSound, setSound, SPEEDS, useSound, VOICES } from "./sound";
+import { setSound, SPEEDS, useSound, VOICES } from "./sound";
+import { useInstall } from "./install";
 
 type Part = { type: string; text?: string; id?: string };
 type Msg = { id: string; role: string; parts: Part[] };
@@ -369,7 +370,8 @@ function Orb({
 
 export function Talk({ active = true }: { active?: boolean }) {
   const agent = useEveAgent({ prewarm: true });
-  const [voice, setVoice] = useState<VoiceStatus>({ stt: false, tts: false });
+  // Speech goes through the server's Kokoro (it falls back to the device voice by itself).
+  const [voice, setVoice] = useState<VoiceStatus>({ stt: false, tts: true });
   const [voiceOn, setVoiceOn] = useSetting("voiceOn", true);
   const [engine, setEngine] = useSetting<Engine>("engine", "whisper");
   const [review, setReview] = useSetting("review", false);
@@ -398,6 +400,8 @@ export function Talk({ active = true }: { active?: boolean }) {
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const listener = useRef<Listener | null>(null);
+  /** The latest live transcript and when it changed: hands-free ends a turn on it when there's no mic meter (phones). */
+  const liveAt = useRef({ text: "", at: 0 });
   const listeningRef = useRef(false);
   listeningRef.current = listening;
   /** The mic is opening (it waits for Flamingo's voice to fade first). */
@@ -434,18 +438,13 @@ export function Talk({ active = true }: { active?: boolean }) {
           : "idle";
 
   useEffect(() => {
-    getVoiceStatus().then((status) => {
-      setVoice(status);
-      // No voice server (the deployed app): download Kokoro into the browser in the background,
-      // unless the learner picked the fast (device) voice in the sound settings.
-      if (!status.tts && getSound().quality === "natural") warmUpBrowserVoice();
-    });
+    // Load Kokoro on the server while the learner picks a topic: the first line then plays at once.
+    warmUpVoice();
+    void getVoiceStatus().then(setVoice);
   }, []);
 
-  // While Kokoro downloads into the browser, show how far along it is (the browser voice speaks meanwhile).
-  const [voicePrep, setVoicePrep] = useState<number | null>(null);
   const sound = useSound();
-  useEffect(() => onBrowserVoice((state, pct) => setVoicePrep(state === "loading" ? (pct ?? 0) : null)), []);
+  const install = useInstall();
 
   // Prefetch the translation of each new Flamingo line so the ▸ opens instantly.
   useEffect(() => {
@@ -654,7 +653,12 @@ export function Talk({ active = true }: { active?: boolean }) {
     const timer = setInterval(() => {
       const now = performance.now();
       const l = level();
-      if (l > 0.15) {
+      // Words recognized and nothing new for a moment: they're done (works without a mic meter).
+      const words = liveAt.current.at > startedAt && liveAt.current.text.trim();
+      if (words && l < 0.07 && now - liveAt.current.at > 1600) {
+        clearInterval(timer);
+        void toggleMic();
+      } else if (l > 0.15) {
         spoke = true;
         quietSince = 0;
       } else if (spoke && l < 0.07) {
@@ -663,7 +667,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           clearInterval(timer);
           void toggleMic();
         }
-      } else if (!spoke && now - startedAt > 15000) {
+      } else if (!spoke && !words && now - startedAt > 15000) {
         clearInterval(timer);
         listener.current?.cancel();
         setListening(false);
@@ -698,7 +702,19 @@ export function Talk({ active = true }: { active?: boolean }) {
       setSpeaking(false);
       setLive("");
       try {
-        listener.current = await startListening(activeEngine, setLive);
+        listener.current = await startListening(
+          activeEngine,
+          (text) => {
+            setLive(text);
+            liveAt.current = { text, at: performance.now() };
+          },
+          (message) => {
+            listener.current = null;
+            setListening(false);
+            setLive("");
+            setError(message);
+          },
+        );
         setListening(true);
       } catch (err) {
         setError(String((err as Error).message ?? err));
@@ -801,7 +817,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           aria-pressed={sound.quality === "natural"}
           onClick={() => {
             setSound({ quality: "natural" });
-            if (!voice.tts) warmUpBrowserVoice();
+            warmUpVoice();
           }}
         >
           Natural
@@ -812,10 +828,8 @@ export function Talk({ active = true }: { active?: boolean }) {
       </div>
       <p className="settings-hint">
         {sound.quality === "natural"
-          ? voice.tts
-            ? "Voz de estudio (Kokoro) en esta PC."
-            : "Voz de estudio (Kokoro). Se descarga una sola vez (~90 MB) y tarda un poco más en empezar a hablar."
-          : "La voz de tu dispositivo: empieza al instante, pero suena más robótica."}
+          ? "Voz de estudio (Kokoro). La genera el servidor: gratis, y tu celular solo recibe el audio."
+          : "La voz de tu dispositivo: no usa internet para hablar, pero suena más robótica."}
       </p>
       <label>
         Voz
@@ -889,12 +903,6 @@ export function Talk({ active = true }: { active?: boolean }) {
         <CapybaraArt className="deco deco-capy" />
         <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" hint />
         <p className="tap">Elige un tema y haz clic en Flamingo</p>
-        {voicePrep !== null && (
-          <p className="voice-prep" role="status">
-            <span className="voice-prep-bar" style={{ ["--pct" as string]: `${voicePrep}%` }} />
-            Preparando la voz de Flamingo… {voicePrep}%
-          </p>
-        )}
         <div className="topics" aria-label="Temas">
           {TOPICS.map((t) => (
             <button
@@ -917,6 +925,11 @@ export function Talk({ active = true }: { active?: boolean }) {
         >
           <SlidersIcon /> Sonido y ajustes
         </button>
+        {install && (
+          <button className="start-settings install" onClick={() => void install()}>
+            📲 Instalar app
+          </button>
+        )}
         {panel === "settings" && settingsSheet}
       </section>
     );

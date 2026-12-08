@@ -1,11 +1,12 @@
 import { MockLanguageModelV4 } from "ai/test";
 import { generateText } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { flamingoModel, provider, quickCall, withFallbacks } from "../agent/lib/model";
+import { flamingoModel, forgetBusy, freeFirst, markBusy, provider, quickCall, withFallbacks } from "../agent/lib/model";
 
 const KEYS = ["FLAMINGO_MODEL_PROVIDER", "GOOGLE_GENERATIVE_AI_API_KEY", "VERCEL", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "GATEWAY_FALLBACK_MODELS"];
 afterEach(() => {
   for (const k of KEYS) vi.unstubAllEnvs();
+  forgetBusy();
 });
 const env = (vars: Record<string, string>) => {
   for (const k of KEYS) vi.stubEnv(k, "");
@@ -107,6 +108,22 @@ describe("withFallbacks: busy free-tier models hand over to the next", () => {
   it("fails with the last error when every model is busy", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     await expect(generateText({ model: withFallbacks([failing("a", 429), failing("b", 429)]), prompt: "hi", maxRetries: 0 })).rejects.toThrow("b says 429");
+  });
+
+  it("tries a model that was just busy last, for a minute", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const a = failing("a", 503);
+    const b = ok("b", "from b");
+    await generateText({ model: withFallbacks([a, b]), prompt: "hi", maxRetries: 0 });
+    await generateText({ model: withFallbacks([a, b]), prompt: "hi", maxRetries: 0 });
+    expect(a.doGenerateCalls).toHaveLength(1);
+    expect(b.doGenerateCalls).toHaveLength(2);
+
+    const ids = (list: { modelId: string }[]) => list.map((m) => m.modelId);
+    const now = Date.now();
+    markBusy("x", now);
+    expect(ids(freeFirst([{ modelId: "x" }, { modelId: "y" }], now + 1000))).toEqual(["y", "x"]);
+    expect(ids(freeFirst([{ modelId: "x" }, { modelId: "y" }], now + 61_000))).toEqual(["x", "y"]);
   });
 
   it("returns a single model unchanged", () => {

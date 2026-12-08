@@ -75,10 +75,10 @@ describe("dates and streaks", () => {
 });
 
 describe("level and CEFR", () => {
-  it("starts at level 1, A1", async () => {
+  it("starts at level 1, English not measured yet", async () => {
     const d = await fresh();
     d.turns = 0;
-    expect(levelOf(d)).toMatchObject({ level: 1, xp: 0, cefr: "A1" });
+    expect(levelOf(d)).toMatchObject({ level: 1, xp: 0, cefr: null });
   });
 
   it("rises with practice", async () => {
@@ -87,19 +87,23 @@ describe("level and CEFR", () => {
     const l = levelOf(d);
     expect(l.xp).toBe(200);
     expect(l.level).toBe(3);
-    expect(l.cefr).toBe("A2");
+    expect(l.cefr).toBeNull(); // practicing a lot never raises the English level by itself
     expect(l.levelProgress).toBeGreaterThanOrEqual(0);
     expect(l.levelProgress).toBeLessThan(1);
   });
 
-  it("never goes below the tutor's last assessment", async () => {
+  it("measures the English level from what they said", async () => {
     const d = await fresh();
-    d.turns = 0;
-    d.sessions = [
-      { id: "1", at: "", topic: "", didWell: "", toPractice: "", newExpression: "", estimatedLevel: "A2" },
-      { id: "2", at: "", topic: "", didWell: "", toPractice: "", newExpression: "", estimatedLevel: "B2" },
-    ];
-    expect(levelOf(d).cefr).toBe("B2");
+    d.samples = [
+      "Yesterday I went to the office early because I had a meeting with my new team.",
+      "I think that remote work is great, although sometimes I feel a bit lonely at home.",
+      "When I was a child, I used to play football with my cousins every weekend.",
+      "I have been learning English for two years and I would like to travel to Canada.",
+      "If I had more time, I would read more books, which is something I really enjoy.",
+    ].map((text) => ({ at: "", text, mistakes: 0 }));
+    const l = levelOf(d);
+    expect(l.cefr).toMatch(/B1|B2|C1/);
+    expect(l.english.confidence).toBe("baja");
   });
 });
 

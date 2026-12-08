@@ -32,7 +32,34 @@ const GATEWAY_FALLBACKS = ["google/gemini-2.5-flash-lite", "nvidia/nemotron-3.5-
 // Gemini free tier: the lite model answers in under a second and has the most generous limits.
 // Free-tier models get busy ("high demand", 503) or rate-limited (429); then the next one answers.
 const GEMINI_MODEL = "gemini-3.5-flash-lite";
-const GEMINI_FALLBACKS = ["gemini-flash-lite-latest", "gemini-flash-latest"];
+// Several families, since busy spells hit one family at a time (lite models first: fastest).
+const GEMINI_FALLBACKS = [
+  "gemini-flash-lite-latest",
+  "gemini-3.1-flash-lite",
+  "gemini-3.6-flash",
+  "gemini-3-flash-preview",
+  "gemini-3.5-flash",
+  "gemini-flash-latest",
+];
+
+/** Models that just said "busy": skipped to the back of the line for a minute. */
+const BUSY_MS = 60_000;
+const busyUntil = new Map<string, number>();
+
+/** The models in order, busy ones last (so a busy spell costs one failed call, not one per turn). */
+export function freeFirst<T extends { modelId: string }>(models: T[], now = Date.now()): T[] {
+  const busy = (m: T) => (busyUntil.get(m.modelId) ?? 0) > now;
+  return [...models.filter((m) => !busy(m)), ...models.filter(busy)];
+}
+
+export function markBusy(modelId: string, now = Date.now()) {
+  busyUntil.set(modelId, now + BUSY_MS);
+}
+
+/** For tests. */
+export function forgetBusy() {
+  busyUntil.clear();
+}
 
 /** True for errors another model may not have: overload, rate limit, outage, retired model. */
 function worthAnotherModel(error: unknown) {
@@ -47,12 +74,13 @@ export function withFallbacks(models: LanguageModelV4[]): LanguageModelV4 {
   if (!first || rest.length === 0) return first!;
   async function attempt<T>(call: (model: LanguageModelV4) => PromiseLike<T>) {
     let lastError: unknown;
-    for (const model of models) {
+    for (const model of freeFirst(models)) {
       try {
         return await call(model);
       } catch (error) {
         lastError = error;
         if (!worthAnotherModel(error)) throw error;
+        markBusy(model.modelId);
         const e = error as { statusCode?: number; message?: string };
         console.warn(`[flamingo] ${model.modelId} failed (${e.statusCode ?? "no status"}: ${String(e.message).slice(0, 160)}); trying the next model`);
       }

@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { isScene, SCENES } from "../agent/lib/scenes";
-import { sentences } from "../web/browserVoice";
+import { sentences } from "../web/sentences";
 import { DEFAULT_SOUND, parseSound, SPEEDS, VOICES } from "../web/sound";
 
 describe("scenes", () => {
@@ -80,6 +80,24 @@ describe("sentences (Kokoro clips)", () => {
   it("leaves a long first sentence whole when there's no early comma", () => {
     const long = "This sentence keeps going for quite a while without any pause in it at all, really.";
     expect(sentences(long)).toEqual([long]);
+  });
+
+  it("cuts a medium first sentence at an early comma", () => {
+    expect(sentences("Okay, imagine you just landed in London for the first time.")).toEqual([
+      "Okay, imagine you just landed in London for the first time.",
+    ]);
+    expect(sentences("Welcome to the Grand Hotel, do you have a reservation with us?")).toEqual([
+      "Welcome to the Grand Hotel,",
+      "do you have a reservation with us?",
+    ]);
+  });
+
+  it("cuts a very long later sentence near its middle comma", () => {
+    const parts = sentences(
+      "Great answer. When you travel abroad for work, it really helps to learn a few polite phrases, because people notice the effort and they relax.",
+    );
+    expect(parts.length).toBe(3);
+    for (const p of parts.slice(1)) expect(p.length).toBeLessThanOrEqual(90);
   });
 
   it("never loses text", () => {

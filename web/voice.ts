@@ -3,16 +3,17 @@
  * - "whisper": Whisper large-v3-turbo on this PC (private, offline), via /eve/v1/flamingo/stt.
  * - "browser": Chrome/Edge speech recognition (Google's cloud model, free, very good with
  *   accents, shows your words live while you talk).
- * Speaking: Kokoro on this PC via /eve/v1/flamingo/tts; when deployed, Kokoro inside the browser
- * (browserVoice.ts) once its model is downloaded; otherwise the browser's own English voice.
+ * Speaking: Kokoro via /eve/v1/flamingo/tts (the voice server on this PC, or Kokoro inside the
+ * app's server when deployed), sentence by sentence; the device's own English voice as a fallback.
  * Voice, speed, volume and natural-vs-fast come from the sound settings (sound.ts).
  */
 
-import { browserVoiceReady, sentences, synthesize } from "./browserVoice";
+import { sentences } from "./sentences";
+import { isMobile } from "./device";
 import { meterAudio, meterMic, meterStream, stopMeter } from "./meter";
 import { getSound, type Sound } from "./sound";
 
-export type VoiceStatus = { stt: boolean; tts: boolean };
+export type VoiceStatus = { stt: boolean; tts: boolean; ttsEngine?: "local" | "server" };
 export type Engine = "whisper" | "browser";
 
 export async function getVoiceStatus(): Promise<VoiceStatus> {
@@ -69,11 +70,19 @@ let lastSpeechEnd = 0;
 let speechGen = 0;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-export async function startListening(engine: Engine, onInterim: (text: string) => void): Promise<Listener> {
+/**
+ * Opens the mic. `onFail` reports a problem that shows up while listening (mic blocked or busy,
+ * no internet for Chrome's recognizer), so the app can close the mic and say why.
+ */
+export async function startListening(
+  engine: Engine,
+  onInterim: (text: string) => void,
+  onFail?: (message: string) => void,
+): Promise<Listener> {
   stopSpeaking();
   while (speakingNow || performance.now() < lastSpeechEnd + ECHO_TAIL_MS)
     await sleep(Math.max(40, lastSpeechEnd + ECHO_TAIL_MS - performance.now()));
-  const inner = await (engine === "whisper" ? startRecorder(onInterim) : startBrowserRecognition(onInterim));
+  const inner = await (engine === "whisper" ? startRecorder(onInterim) : startBrowserRecognition(onInterim, onFail));
   micOpen = true;
   return {
     stop(options) {
@@ -206,12 +215,23 @@ export function browserSttAvailable() {
   return Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition);
 }
 
-function startBrowserRecognition(onInterim: (text: string) => void): Promise<Listener> {
+/** What went wrong with Chrome's recognizer, for the learner (neutral Spanish). */
+export function recognitionMessage(error: string) {
+  if (error === "not-allowed" || error === "service-not-allowed")
+    return "El micrófono está bloqueado: permítelo desde el candado de la barra de direcciones.";
+  if (error === "audio-capture") return "No puedo usar el micrófono: puede que otra app lo esté usando.";
+  if (error === "network") return "El reconocimiento de voz necesita conexión a internet.";
+  return `Reconocimiento de voz: ${error}`;
+}
+
+function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (message: string) => void): Promise<Listener> {
   const w = window as unknown as Record<string, (new () => SpeechRecognitionLike) | undefined>;
   const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
   if (!Ctor) return Promise.reject(new Error("This browser has no speech recognition. Use Chrome or Edge, or switch to Whisper."));
 
-  void meterMic().catch(() => {});
+  // The level meter opens the mic a second time. Computers share it; on a phone the recognizer
+  // would get no sound at all, so phones go without the meter (hands-free uses the text instead).
+  if (!isMobile) void meterMic().catch(() => {});
   // Chrome stops recognition after a long pause; restart it so slow speakers aren't cut off.
   let finalText = "";
   let interim = "";
@@ -225,7 +245,9 @@ function startBrowserRecognition(onInterim: (text: string) => void): Promise<Lis
   const start = () => {
     rec = new Ctor();
     rec.lang = "en-US";
-    rec.continuous = true;
+    // Android repeats earlier words in continuous mode; one phrase per recognizer (restarted
+    // below) gives clean text there.
+    rec.continuous = !isMobile;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     rec.onresult = (e) => {
@@ -250,8 +272,11 @@ function startBrowserRecognition(onInterim: (text: string) => void): Promise<Lis
       finalText += ((rec as unknown as { _final?: string })._final ?? "") + (stopping ? interim : "");
       confidences.push(...((rec as unknown as { _conf?: number[] })._conf ?? []));
       interim = "";
-      if (stopping || error) resolveEnded();
-      else start();
+      if (stopping) resolveEnded();
+      else if (error) {
+        resolveEnded();
+        onFail?.(recognitionMessage(error));
+      } else start();
     };
     rec.start();
   };
@@ -268,9 +293,7 @@ function startBrowserRecognition(onInterim: (text: string) => void): Promise<Lis
       stopMeter();
       rec.stop();
       await ended;
-      if (error === "not-allowed") throw new Error("Microphone blocked: allow it in the browser's address bar.");
-      if (error === "network") throw new Error("Chrome speech recognition needs internet. Switch to Whisper (local).");
-      if (error) throw new Error(`Speech recognition: ${error}`);
+      if (error) throw new Error(recognitionMessage(error));
       const text = finalText.replace(/\s+/g, " ").trim();
       if (!text) return null;
       const clarity = confidences.length ? confidences.reduce((a, c) => a + c, 0) / confidences.length : undefined;
@@ -282,6 +305,7 @@ function startBrowserRecognition(onInterim: (text: string) => void): Promise<Lis
 // ---------- Text → speech ----------
 
 let current: HTMLAudioElement | null = null;
+let lastCancel = 0;
 
 export function stopSpeaking() {
   speechGen++; // a reply still being synthesized won't start playing
@@ -290,7 +314,12 @@ export function stopSpeaking() {
   current?.pause();
   current = null;
   stopMeter();
-  speechSynthesis.cancel();
+  // Cancel only when something is queued: on Android, cancel() right before speak() can swallow
+  // the new line, and Flamingo goes silent.
+  if (speechSynthesis.speaking || speechSynthesis.pending) {
+    speechSynthesis.cancel();
+    lastCancel = performance.now();
+  }
 }
 
 export function cleanForSpeech(text: string) {
@@ -304,14 +333,14 @@ export function cleanForSpeech(text: string) {
  * Speaks a reply. Resolves when it finishes. `metered` says whether the orb can follow the
  * real audio (Kokoro) or should use a synthetic pulse (browser voice).
  */
-export async function speak(text: string, useLocal: boolean, onStart?: (metered: boolean) => void) {
+export async function speak(text: string, useServer: boolean, onStart?: (metered: boolean) => void) {
   stopSpeaking();
   const clean = cleanForSpeech(text);
   if (!clean || micOpen) return;
   const gen = speechGen;
   speakingNow = true;
   try {
-    await speakNow(clean, useLocal, gen, onStart);
+    await speakNow(clean, useServer, gen, onStart);
   } finally {
     if (gen === speechGen) {
       speakingNow = false;
@@ -380,56 +409,115 @@ async function playBlob(blob: Blob, volume: number, onStart?: (metered: boolean)
   }
 }
 
-async function speakNow(clean: string, useLocal: boolean, gen: number, onStart?: (metered: boolean) => void) {
+/** Recent clips (replays, cheers, practice phrases come back instantly). */
+const clips = new Map<string, Blob>();
+const CLIP_LIMIT = 80;
+const clipKey = (text: string, sound: Sound) => `${sound.voice}|${sound.speed}|${text}`;
+function remember(key: string, blob: Blob) {
+  clips.set(key, blob);
+  if (clips.size > CLIP_LIMIT) clips.delete(clips.keys().next().value!);
+}
+
+/** Waits for a promise, but not forever: a slow or cold server must never freeze the chat. */
+function within<T>(promise: Promise<T>, ms: number, onTimeout: () => void): Promise<T> {
+  let timer = 0;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = window.setTimeout(() => {
+        onTimeout();
+        reject(new Error(`The voice took more than ${ms / 1000} s`));
+      }, ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/**
+ * The reply's clips from the server's Kokoro, in order, as soon as each is made. Clips already
+ * heard come from memory; the rest arrive in one streamed request (4-byte length + WAV each), so
+ * the server makes the next clip while this one plays. Each clip may take at most `waitMs`.
+ */
+async function* serverClips(parts: string[], sound: Sound, signal: AbortSignal, waitMs = 12_000) {
+  let i = 0;
+  while (i < parts.length && clips.has(clipKey(parts[i]!, sound))) yield clips.get(clipKey(parts[i++]!, sound))!;
+  if (i === parts.length) return;
+  const rest = parts.slice(i);
+  const abort = new AbortController();
+  signal.addEventListener("abort", () => abort.abort(), { once: true });
+  const res = await within(
+    fetch("/eve/v1/flamingo/tts-stream", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ parts: rest, voice: sound.voice, speed: sound.speed }),
+      signal: abort.signal,
+    }),
+    waitMs,
+    () => abort.abort(),
+  );
+  if (!res.ok || !res.body) throw new Error(`The voice answered ${res.status}`);
+  const reader = res.body.getReader();
+  let buf = new Uint8Array(0);
+  try {
+    for (const text of rest) {
+      for (;;) {
+        if (buf.length >= 4) {
+          const len = new DataView(buf.buffer, buf.byteOffset, 4).getUint32(0);
+          if (buf.length >= 4 + len) {
+            const blob = new Blob([buf.slice(4, 4 + len)], { type: "audio/wav" });
+            buf = buf.slice(4 + len);
+            remember(clipKey(text, sound), blob);
+            yield blob;
+            break;
+          }
+        }
+        const { value, done } = await within(reader.read(), waitMs, () => abort.abort());
+        if (done) throw new Error("The voice stopped early");
+        const joined = new Uint8Array(buf.length + value.length);
+        joined.set(buf);
+        joined.set(value, buf.length);
+        buf = joined;
+      }
+    }
+  } finally {
+    abort.abort(); // stopped midway (or done): the server stops making clips nobody will hear
+  }
+}
+
+/** Loads Kokoro on the server while the learner picks a topic. */
+export function warmUpVoice() {
+  if (getSound().quality === "natural") void fetch("/eve/v1/flamingo/tts-warm").catch(() => {});
+}
+
+async function speakNow(clean: string, useServer: boolean, gen: number, onStart?: (metered: boolean) => void) {
   const stopped = () => gen !== speechGen || micOpen; // stopped (or the mic opened) meanwhile
   const sound: Sound = getSound();
-  const natural = sound.quality === "natural";
 
-  // 1. Kokoro on the local voice server.
-  if (useLocal && natural) {
-    try {
-      const res = await fetch("/eve/v1/flamingo/tts", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ text: clean, voice: sound.voice, speed: sound.speed }),
-      });
-      if (!res.ok) throw new Error(await res.text());
-      const blob = await res.blob();
-      if (stopped()) return;
-      await playBlob(blob, sound.volume, onStart);
-      return;
-    } catch (err) {
-      console.warn("Local TTS failed, using the browser voice", err);
-    }
-  }
-
-  // 2. Kokoro inside the browser (deployed version), sentence by sentence: the next sentence is
-  //    synthesized while the current one plays, so long replies start quickly.
-  if (!useLocal && natural && browserVoiceReady()) {
+  // 1. Kokoro on the server, clip by clip: the next clip is made while the current one plays.
+  let spoken = 0;
+  if (useServer && sound.quality === "natural") {
     const parts = sentences(clean);
-    let started = false;
+    const halt = new AbortController();
     try {
-      const make = (text: string) => synthesize(text, sound.voice, sound.speed);
-      let next = make(parts[0]!);
-      for (let i = 0; i < parts.length; i++) {
-        const blob = await next;
-        if (i + 1 < parts.length) {
-          next = make(parts[i + 1]!);
-          next.catch(() => {}); // handled on the next loop turn (or dropped if stopped)
+      for await (const blob of serverClips(parts, sound, halt.signal)) {
+        if (stopped()) {
+          halt.abort();
+          return;
         }
-        if (stopped()) return;
-        await playBlob(blob, sound.volume, started ? undefined : onStart);
-        started = true;
+        await playBlob(blob, sound.volume, spoken ? undefined : onStart);
+        spoken++;
       }
       return;
     } catch (err) {
-      console.warn("Kokoro in the browser failed, using the browser voice", err);
-      if (started || stopped()) return;
+      if (stopped()) return;
+      console.warn("Kokoro didn't answer in time; the device voice says the rest", err);
+      clean = parts.slice(spoken).join(" ");
     }
   }
 
-  // 3. The browser's own voice.
+  // 2. The device's own voice.
   const voice = await englishVoice(sound.voice.startsWith("b") ? "gb" : "us");
+  const sinceCancel = performance.now() - lastCancel;
+  if (sinceCancel < 200) await sleep(200 - sinceCancel); // let a cancel() settle (Android)
   if (gen !== speechGen || micOpen) return;
   const u = new SpeechSynthesisUtterance(clean);
   u.lang = voice?.lang ?? "en-US";
@@ -437,9 +525,17 @@ async function speakNow(clean: string, useLocal: boolean, gen: number, onStart?:
   u.rate = 0.97 * sound.speed;
   u.volume = sound.volume;
   await new Promise<void>((resolve) => {
-    u.onstart = () => onStart?.(false);
-    u.onend = () => resolve();
-    u.onerror = () => resolve();
+    // Some phones never fire onend: a generous limit keeps a silent voice from freezing the chat.
+    const limit = setTimeout(resolve, 4000 + (clean.length * 90) / sound.speed);
+    const done = () => {
+      clearTimeout(limit);
+      resolve();
+    };
+    u.onstart = () => {
+      if (!spoken) onStart?.(false);
+    };
+    u.onend = done;
+    u.onerror = done;
     speechSynthesis.speak(u);
   });
 }

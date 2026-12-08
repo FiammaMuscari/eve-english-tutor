@@ -98,8 +98,8 @@ const soundsOf = (text: string) =>
  * A random phrase for this learner: at their level, not used recently, and — half of the
  * time — sharing a sound with a word they keep missing.
  */
-export function pickPhrase(opts: { cefr: string; hardWords: string[]; recent?: string[]; kinds?: Phrase["kind"][] }) {
-  const levels: readonly string[] = LEVELS[opts.cefr as keyof typeof LEVELS] ?? ["A", "B"];
+export function pickPhrase(opts: { cefr: string | null; hardWords: string[]; recent?: string[]; kinds?: Phrase["kind"][] }) {
+  const levels: readonly string[] = LEVELS[(opts.cefr ?? "") as keyof typeof LEVELS] ?? ["A", "B"];
   const recent = new Set(opts.recent ?? []);
   let pool = PHRASES.filter(
     (p) => levels.includes(p.level) && !recent.has(p.text) && (!opts.kinds || opts.kinds.includes(p.kind)),

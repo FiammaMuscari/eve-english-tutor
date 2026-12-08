@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { flamingoModel, quickCall } from "./model";
+import { CEFR } from "./proficiency";
 
 export const analysisSchema = z.object({
   mistakes: z
@@ -31,6 +32,12 @@ export const analysisSchema = z.object({
       }),
     )
     .describe("New English expressions the tutor taught in its reply (e.g. after 'how do you say...'). Empty if none."),
+  level: z
+    .enum([...CEFR, "unclear"])
+    .describe(
+      "The CEFR level the learner's English in this turn shows (vocabulary, grammar, sentence complexity). " +
+        '"unclear" if it is too short or simple to tell.',
+    ),
   facts: z
     .array(z.string())
     .describe(
@@ -50,6 +57,10 @@ mistakes: they are questions like "how do you say...". If the English was correc
 
 vocab: only expressions the TUTOR explicitly taught as an answer or a correction (for example after
 "how do you say..."). Not every phrase the tutor used. The meaning MUST be written in neutral Spanish (no regional slang).
+
+level: the CEFR level (A1-C1) the learner's English shows in THIS turn: range of vocabulary, grammar
+control, sentence length and linking. Judge only what is there; a short answer to a simple question is
+not evidence of a low level: say "unclear" then.
 
 facts: personal facts the learner shared (name, job, goals, interests, plans). Use "they" unless the
 learner's own words make their pronouns clear.`;

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { CEFR, estimateLevel, type Cefr, type SpeechSample } from "./proficiency";
 
 /**
  * Flamingo's learning data: mistakes, vocabulary, sessions, daily challenges and weekly plans.
@@ -71,7 +72,8 @@ export interface PronunciationItem {
 
 export interface FlamingoData {
   profile: string[]; // stable facts about the learner, extracted after each turn
-  turns: number; // learner turns spoken: drives XP and level
+  turns: number; // learner turns spoken: drives XP and the practice level
+  samples: SpeechSample[]; // what they said in English, to measure their CEFR level (proficiency.ts)
   greetings: string[]; // recent opening lines, so Flamingo never repeats itself
   pronunciation: PronunciationItem[];
   clarity: { at: string; score: number }[]; // how clearly each spoken sentence was heard (0..1)
@@ -86,6 +88,7 @@ export interface FlamingoData {
 const empty = (): FlamingoData => ({
   profile: [],
   turns: 0,
+  samples: [],
   greetings: [],
   pronunciation: [],
   clarity: [],
@@ -159,12 +162,11 @@ export function streak(days: string[]) {
   return count;
 }
 
-const CEFR = ["A1", "A2", "B1", "B2", "C1"] as const;
-
 /**
- * XP and level. Level rises with practice; it sets how complex Flamingo speaks.
- * Levels 1-2 ≈ A1, 3-4 ≈ A2, 5-7 ≈ B1, 8-10 ≈ B2, 11+ ≈ C1. The last session's
- * estimated level is used as a floor once the tutor has assessed the learner.
+ * Two different things:
+ * - `level` and `xp`: practice, a game score that rises with every turn, word and challenge;
+ * - `english` / `cefr`: their actual English level, measured from what they say
+ *   (proficiency.ts), null until there's enough evidence. Practicing a lot never raises it.
  */
 export function levelOf(data: FlamingoData) {
   const xp =
@@ -174,14 +176,16 @@ export function levelOf(data: FlamingoData) {
     data.challenges.filter((c) => c.completed).length * 50;
   const level = Math.floor(Math.sqrt(xp / 25)) + 1;
   const xpForLevel = (l: number) => (l - 1) ** 2 * 25;
-  const byLevel = level <= 2 ? 0 : level <= 4 ? 1 : level <= 7 ? 2 : level <= 10 ? 3 : 4;
-  const assessed = [...data.sessions].reverse().find((s) => s.estimatedLevel)?.estimatedLevel;
-  const assessedIdx = assessed ? CEFR.indexOf(assessed as (typeof CEFR)[number]) : -1;
-  const cefr = CEFR[Math.max(byLevel, Math.min(assessedIdx, 4))] ?? "A1";
+  const judged = data.sessions
+    .map((s) => s.estimatedLevel)
+    .filter((l): l is Cefr => CEFR.includes(l as Cefr))
+    .slice(-5);
+  const english = estimateLevel(data.samples ?? [], judged);
   return {
     level,
     xp,
-    cefr,
+    english,
+    cefr: english.cefr,
     nextLevelXp: xpForLevel(level + 1),
     levelProgress: (xp - xpForLevel(level)) / (xpForLevel(level + 1) - xpForLevel(level)),
   };
