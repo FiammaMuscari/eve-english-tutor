@@ -95,6 +95,12 @@ const TOPIC: Record<SceneName, string> = {
 };
 
 /** How far into the topic to go, by how long you've been talking about it. */
+/** Every chat turn: a clear sentence can still be wrong, and the fix comes before the move. */
+export const FIX_FIRST =
+  "- Before your move: if their last message has a mistake (word order, tense, a Spanish-style phrase), " +
+  'start with a one-sentence fix that gives the natural version ("Quick fix: I don\'t like mountains that much."), ' +
+  "then do your move. Their message being clear is no reason to skip it.";
+
 export function depth(turns: number) {
   if (turns <= 2) return "warm up: concrete, easy questions about their own life and this topic (what, where, when, who with)";
   if (turns <= 5) return "go deeper: ask for details, a real story or example from their life, how it felt and why";
@@ -207,6 +213,7 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
         "change topic only if they ask. Build every reply on what they just said.",
       `- Depth now (they've spoken ${turns} time${turns === 1 ? "" : "s"} on this topic): ${depth(turns)}.`,
       `- Your move this turn (unless they asked something you must answer first): ${pick(topicMoves)}.`,
+      FIX_FIRST,
       "- Depth comes from your questions, never from longer answers: still 1 to 3 short sentences, " +
         "explanations in a few words, and any tip small (one short sentence).",
     );
@@ -225,6 +232,7 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
   ];
   lines.push(
     `- Your move this turn (unless they asked something you must answer first): ${moves[Math.floor(Math.random() * moves.length)]}.`,
+    FIX_FIRST,
   );
   return lines.join("\n");
 }
