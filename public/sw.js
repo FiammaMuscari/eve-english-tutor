@@ -1,7 +1,7 @@
 // Flamingo's service worker: makes the app installable and lets it open without a connection.
 // The app shell (HTML, JS, CSS, icons) is served cache-first after the first visit and refreshed
 // in the background. Conversations, voice and progress (/eve/...) always go to the network.
-const CACHE = "flamingo-v5"; // bump to refresh the shell (new icons)
+const CACHE = "flamingo-v6"; // bump to refresh the shell (new icons)
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {

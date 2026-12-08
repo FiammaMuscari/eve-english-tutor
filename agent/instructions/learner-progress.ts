@@ -56,22 +56,52 @@ export default defineDynamic(async (ctx) => {
   // it's shown, so an opening gets only the opening notes (no drills, hard words or corrections).
   const said = ctx.turn.input.map((part) => (part.kind === "text" ? part.text : "")).join(" ").trim();
   const kind: TurnKind = isStart(said) ? "opening" : /target "/.test(said) ? "practice" : "chat";
-  const scene = kind === "practice" ? "pronunciation" : sessionScene(ctx.view);  const content = await ctx.memo(`learner-progress:${ctx.turn.id}`, async () =>
-    [await buildContent(kind), scene && sceneNotes(scene)].filter(Boolean).join("\n\n"),
+  const session = sessionInfo(ctx.view);
+  const scene = kind === "practice" ? "pronunciation" : session.scene;
+  const content = await ctx.memo(`learner-progress:${ctx.turn.id}`, async () =>
+    [await buildContent(kind, scene, session.turns), scene && sceneNotes(scene)].filter(Boolean).join("\n\n"),
   );
   return defineInstructions({ content });
 });
 
-/** The topic the learner picked for this session: the latest `[start: <topic>]` message. */
-function sessionScene(view: Parameters<typeof deliveries>[0]): SceneName | null {
+/**
+ * The topic the learner picked for this session (the latest `[start: <topic>]` message), and how
+ * many times they've spoken since: the chat goes deeper into the topic as it goes on.
+ */
+function sessionInfo(view: Parameters<typeof deliveries>[0]): { scene: SceneName | null; turns: number } {
+  let turns = 0;
   for (const d of [...deliveries(view)].reverse()) {
     const text = (d.parts ?? []).map((p) => (p.kind === "text" ? p.text : "")).join(" ").trim();
     if (isStart(text)) {
       const topic = startTopic(text);
-      return isScene(topic) ? topic : null;
+      return { scene: isScene(topic) ? topic : null, turns };
     }
+    if (text) turns++;
   }
-  return null;
+  return { scene: null, turns };
+}
+
+/** What each topic is about, in a few words, for the live notes. */
+const TOPIC: Record<SceneName, string> = {
+  health: "health: the doctor, the pharmacy, booking appointments, how they feel",
+  "job-interview": "a job interview: their experience, strengths, goals and tough questions",
+  "making-friends": "making friends: meeting people, parties, a new coworker, plans together",
+  pronunciation: "pronunciation practice",
+  restaurant: "food and restaurants: ordering, tastes, favorite places, cooking",
+  shopping: "shopping: clothes, sizes, prices, returns, asking for help",
+  "small-talk": "everyday small talk: weekend, hobbies, series, plans",
+  travel: "travel: trips, airports, hotels, directions, problems abroad, dream places",
+  work: "work: their job, meetings, colleagues, projects, emails and calls",
+};
+
+/** How far into the topic to go, by how long you've been talking about it. */
+export function depth(turns: number) {
+  if (turns <= 2) return "warm up: concrete, easy questions about their own life and this topic (what, where, when, who with)";
+  if (turns <= 5) return "go deeper: ask for details, a real story or example from their life, how it felt and why";
+  return (
+    'go deep: opinions, comparisons, "what would you do if…" hypotheticals, a small role-play or a friendly debate, ' +
+    "and the more advanced vocabulary of this topic at their level"
+  );
 }
 
 /**
@@ -86,7 +116,7 @@ ${SCENES[scene].content}`;
 
 type TurnKind = "opening" | "practice" | "chat";
 
-async function buildContent(kind: TurnKind) {
+async function buildContent(kind: TurnKind, scene: SceneName | null = null, turns = 0) {
   const p = progressSummary(await readData());
   const lines: string[] = ["# Learner progress (live data, for you only)"];
   const e = p.english;
@@ -162,11 +192,33 @@ async function buildContent(kind: TurnKind) {
     hardWords: p.hardWords.map((w) => w.word),
     kinds: ["slang", "connected", "idiom", "everyday"],
   });
+  // A chosen topic: the whole chat stays on it and goes deeper turn by turn. No phrase drills
+  // (that's the pronunciation topic) and no jumping to other subjects unless they ask.
+  if (scene && scene !== "pronunciation") {
+    const topicMoves = [
+      "ask a sharp follow-up about one specific detail they just mentioned",
+      "share a short opinion or a two-sentence story of your own about this topic, then ask theirs",
+      "use one useful expression for this topic naturally in your sentence (no drill, no Say:), then ask a question that invites them to use it too",
+      "set up a tiny real-life situation from this topic and play your part in it, so they answer in character",
+      "ask a why or how question that makes them explain or give an example",
+    ];
+    lines.push(
+      `- The topic of this chat: ${TOPIC[scene]}. Stay on it the whole time and go deeper instead of switching; ` +
+        "change topic only if they ask. Build every reply on what they just said.",
+      `- Depth now (they've spoken ${turns} time${turns === 1 ? "" : "s"} on this topic): ${depth(turns)}.`,
+      `- Your move this turn (unless they asked something you must answer first): ${pick(topicMoves)}.`,
+      "- Depth comes from your questions, never from longer answers: still 1 to 3 short sentences, " +
+        "explanations in a few words, and any tip small (one short sentence).",
+    );
+    return lines.join("\n");
+  }
   const moves = [
     "ask a sharp follow-up question about exactly what they just said",
     `teach this phrase${phrase.meaning ? ` (${phrase.meaning})` : ""} in one sentence and ask them to say it, ending your reply with: Say: "${phrase.text}"`,
-    `teach this phrase${phrase.meaning ? ` (${phrase.meaning})` : ""} in one sentence and ask them to say it, ending your reply with: Say: "${phrase.text}"`,
-    "jump to a brand-new topic you choose yourself (food, music, travel, work, tech, a funny dilemma)",
+    "ask about a deeper side of what you're talking about: their experience, a story, or what they'd change",
+    turns >= 4
+      ? "if the subject has run its course, move to a related new one you choose yourself"
+      : "ask a sharp follow-up question about exactly what they just said",
     "share a short opinion or a two-sentence mini story of your own, then ask theirs",
     "ask a quick this-or-that question",
     "react with a natural native-speaker expression, then ask a why or how question",

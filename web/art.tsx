@@ -7,7 +7,13 @@ import { useId } from "react";
 type ArtProps = { className?: string; title?: string };
 
 /** `inWater`: standing in the orb's lagoon (soft ripple) instead of on a little puddle. */
+/** Flamingo's beak, in head coordinates: forward from the face, then down to a pointed hook. */
+const BEAK =
+  "M98 35 C108 32 118 34 126 40 C132 45 133 56 128 66 C125 72 120 75 117 72 C119 64 119 58 114 55 C109 53 103 55 98 56 Z";
+const BEAK_TIP = "M120 26 L148 26 L148 88 L104 88 L111 57 Z";
+
 export function FlamingoArt({ className, title, inWater }: ArtProps & { inWater?: boolean }) {
+  const beakClip = `beak-${useId().replace(/:/g, "")}`;
   return (
     <svg className={className} viewBox="0 0 200 220" role={title ? "img" : undefined} aria-hidden={!title} aria-label={title}>
       {inWater ? (
@@ -38,12 +44,24 @@ export function FlamingoArt({ className, title, inWater }: ArtProps & { inWater?
         <rect x="101" y="31" width="7" height="14" rx="3.5" fill="#ffad33" />
         {/* head */}
         <circle cx="84" cy="44" r="21" fill="#f8a1bf" stroke="#c9457a" strokeWidth="3" />
-        {/* beak: thick, straight and chunky like the wordmark's F, with a black rounded tip */}
-        <g transform="rotate(9 100 46)">
-          <path d="M98 37 H123 q11 0 11 9.5 q0 9.5 -11 9.5 H98z" fill="#fff4e8" stroke="#c9457a" strokeWidth="2.5" strokeLinejoin="round" />
-          <path d="M121 38.3 H123 q9.7 0 9.7 8.2 q0 8.2 -9.7 8.2 H121z" fill="#2a1d22" />
-          <path d="M103 42 H117" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" opacity=".8" />
-        </g>
+        {/* beak: a real flamingo's, pale at the base, then bent sharply down into a black hooked tip */}
+        <defs>
+          <clipPath id={beakClip}>
+            <path d={BEAK} />
+          </clipPath>
+          {/* the black tip's area: its outline is dark, the pale part's outline pink like the head */}
+          <clipPath id={`${beakClip}-tip`}>
+            <path d={BEAK_TIP} />
+          </clipPath>
+          <linearGradient id={`${beakClip}-pale`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="#fffaf4" />
+            <stop offset="1" stopColor="#ffdde6" />
+          </linearGradient>
+        </defs>
+        <path d={BEAK} fill={`url(#${beakClip}-pale)`} stroke="#c9457a" strokeWidth="2.5" strokeLinejoin="round" />
+        <path d={BEAK_TIP} fill="#2a1d22" clipPath={`url(#${beakClip})`} />
+        <path d={BEAK} fill="none" stroke="#2a1d22" strokeWidth="2.5" strokeLinejoin="round" clipPath={`url(#${beakClip}-tip)`} />
+        <path d="M104 38 C110 36.4 115 36.8 119 38.4" stroke="#fff" strokeWidth="2" strokeLinecap="round" opacity=".7" />
         {/* big cartoon eye with lashes */}
         <g className="fl-eye">
         <ellipse cx="91" cy="41" rx="8.5" ry="10" fill="#fff" stroke="#2a1d22" strokeWidth="2" />

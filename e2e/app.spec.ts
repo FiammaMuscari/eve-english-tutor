@@ -92,6 +92,30 @@ test("a miss keeps the screen still, and tapping the red words says the whole ph
   expect(sent.length, "a miss in practice never goes to the model").toBeLessThanOrEqual(1);
 });
 
+test("the bottom menu stays on screen, even with a panel open", async ({ page }) => {
+  await mockApi(page);
+  await quiet(page);
+  await fakeMic(page, "Good morning");
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  const dock = page.locator(".dock");
+  await expect(dock).toBeVisible();
+  // every button fits inside the dock, even on a 320px-wide iPhone SE (none cut off at the edges)
+  const dockBox = (await dock.boundingBox())!;
+  for (const b of await dock.locator("button").all()) {
+    const bb = (await b.boundingBox())!;
+    expect(bb.x, "button starts inside the dock").toBeGreaterThanOrEqual(dockBox.x - 1);
+    expect(bb.x + bb.width, "button ends inside the dock").toBeLessThanOrEqual(dockBox.x + dockBox.width + 1);
+  }
+  await page.locator(".dock").getByText("Chat").click();
+  await expect(page.locator(".sheet.history")).toBeVisible();
+  const box = (await dock.boundingBox())!;
+  const height = page.viewportSize()!.height;
+  expect(box.y + box.height, "the dock's bottom edge is inside the screen").toBeLessThanOrEqual(height + 1);
+  expect(box.y).toBeGreaterThan(0);
+});
+
 test("explains what to do in a browser that can't recognize speech (Firefox)", async ({ page }) => {
   await mockApi(page);
   await quiet(page);

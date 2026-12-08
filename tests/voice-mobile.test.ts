@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { isMobile } from "../web/device";
 import { recognitionMessage } from "../web/voice";
 import { Transcript, type RecognitionResult } from "../web/transcript";
+import { turnPause } from "../web/turn";
 
 describe("speech recognition errors", () => {
   it("explains a blocked mic", () => {
@@ -62,5 +63,22 @@ describe("what the recognizer heard", () => {
     t.end();
     expect(t.text).toBe("");
     expect(t.clarity).toBeUndefined();
+  });
+});
+
+describe("when you're done talking (hands-free)", () => {
+  it("waits longer when the sentence is left hanging", () => {
+    expect(turnPause("I went to the park because")).toBeGreaterThan(turnPause("I went to the park yesterday"));
+    expect(turnPause("I really like um")).toBe(3600);
+    expect(turnPause("My favorite food is the")).toBe(3600);
+  });
+
+  it("gives a short start a bit more room", () => {
+    expect(turnPause("Yes")).toBeGreaterThan(turnPause("Yes, I love it a lot"));
+  });
+
+  it("is quick for a practice phrase, and never ends a turn with nothing said", () => {
+    expect(turnPause("Good morning", true)).toBeLessThan(2000);
+    expect(turnPause("   ")).toBe(Infinity);
   });
 });

@@ -214,6 +214,9 @@ export function browserSttAvailable() {
   return Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition);
 }
 
+/** The recognizer closes by itself after this long with nothing said (manual mode; hands-free closes sooner). */
+const IDLE_CLOSE_MS = 20_000;
+
 /** Firefox (desktop and Android) and some in-app browsers can't turn speech into text. */
 export const NO_RECOGNITION =
   "Este navegador no reconoce la voz (Firefox no lo permite). Abre Flamingo en Chrome, Edge o Safari; en el chat también puedes tocar «Escribir».";
@@ -238,6 +241,7 @@ function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (me
   // Chrome stops recognition after a long pause (after every phrase on Android); restart it so
   // slow speakers aren't cut off, and add up the text (transcript.ts).
   const heard = new Transcript();
+  const openedAt = performance.now();
   let stopping = false;
   let error: string | null = null;
   let rec: SpeechRecognitionLike;
@@ -265,6 +269,11 @@ function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (me
       else if (error) {
         resolveEnded();
         onFail?.(recognitionMessage(error));
+      } else if (!heard.text && performance.now() - openedAt > IDLE_CLOSE_MS) {
+        // Nothing said for a long while: close quietly instead of restarting again and again
+        // (on Android every restart beeps and lights the mic up).
+        resolveEnded();
+        onFail?.("");
       } else start();
     };
     rec.start();
