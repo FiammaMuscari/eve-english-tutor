@@ -68,15 +68,101 @@ function worthAnotherModel(error: unknown) {
   return status === undefined || status === 404 || status === 408 || status === 429 || status >= 500;
 }
 
-/** One model that tries each of `models` in order, moving on when one is busy or unavailable. */
-export function withFallbacks(models: LanguageModelV4[]): LanguageModelV4 {
+/**
+ * How long a model may take to start answering before the next one gets the turn. Free models
+ * sometimes stall without failing (a reply took 42 s once); a healthy one starts in 1-3 s.
+ */
+export const FIRST_WORD_MS = 7_000;
+
+type StreamResult = Awaited<ReturnType<LanguageModelV4["doStream"]>>;
+type StreamParams = Parameters<LanguageModelV4["doStream"]>[0];
+type Part = StreamResult["stream"] extends ReadableStream<infer P> ? P : never;
+
+/** Chunks that come before the model has really said anything. */
+const PREAMBLE = new Set(["stream-start", "response-metadata", "raw"]);
+
+/**
+ * `model.doStream`, but it fails (408, so the next model is tried) when no real output arrives
+ * within `ms`. The chunks read while waiting are replayed, so nothing is lost.
+ */
+export async function streamWithin(model: LanguageModelV4, params: StreamParams, ms: number): Promise<StreamResult> {
+  const stall = new AbortController();
+  const timer = setTimeout(() => stall.abort(), ms);
+  const signal = params.abortSignal ? AbortSignal.any([params.abortSignal, stall.signal]) : stall.signal;
+  const slow = () => Object.assign(new Error(`no answer within ${ms / 1000}s`), { name: "SlowModelError", statusCode: 408 });
+  try {
+    const result = await model.doStream({ ...params, abortSignal: signal });
+    const reader = result.stream.getReader();
+    const early: Part[] = [];
+    let done = false;
+    // Wait for the first real output, keeping the preamble chunks to replay them.
+    const stalled = new Promise<never>((_, reject) => stall.signal.addEventListener("abort", () => reject(slow())));
+    stalled.catch(() => {});
+    while (true) {
+      const next = await Promise.race([reader.read(), stalled]);
+      if (next.done) {
+        done = true;
+        break;
+      }
+      early.push(next.value);
+      if (!PREAMBLE.has((next.value as { type?: string }).type ?? "")) break;
+    }
+    clearTimeout(timer);
+    const stream = new ReadableStream<Part>({
+      start(controller) {
+        for (const part of early) controller.enqueue(part);
+        if (done) controller.close();
+      },
+      async pull(controller) {
+        const next = await reader.read();
+        if (next.done) controller.close();
+        else controller.enqueue(next.value);
+      },
+      cancel: (reason) => reader.cancel(reason),
+    });
+    return { ...result, stream };
+  } catch (error) {
+    clearTimeout(timer);
+    if (stall.signal.aborted && !params.abortSignal?.aborted) throw slow();
+    throw error;
+  }
+}
+
+/** Side calls (analysis, translation) wait for the whole answer, so they get a little longer. */
+export const WHOLE_ANSWER_MS = 10_000;
+
+type GenerateResult = Awaited<ReturnType<LanguageModelV4["doGenerate"]>>;
+
+/** `model.doGenerate`, but it fails (408, so the next model is tried) after `ms`. */
+export async function generateWithin(model: LanguageModelV4, params: StreamParams, ms: number): Promise<GenerateResult> {
+  const stall = new AbortController();
+  const timer = setTimeout(() => stall.abort(), ms);
+  const signal = params.abortSignal ? AbortSignal.any([params.abortSignal, stall.signal]) : stall.signal;
+  try {
+    return await model.doGenerate({ ...params, abortSignal: signal });
+  } catch (error) {
+    if (stall.signal.aborted && !params.abortSignal?.aborted)
+      throw Object.assign(new Error(`no answer within ${ms / 1000}s`), { name: "SlowModelError", statusCode: 408 });
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** One model that tries each of `models` in order, moving on when one is busy, unavailable or stalled. */
+export function withFallbacks(
+  models: LanguageModelV4[],
+  firstWordMs = FIRST_WORD_MS,
+  wholeAnswerMs = WHOLE_ANSWER_MS,
+): LanguageModelV4 {
   const [first, ...rest] = models;
   if (!first || rest.length === 0) return first!;
-  async function attempt<T>(call: (model: LanguageModelV4) => PromiseLike<T>) {
+  async function attempt<T>(call: (model: LanguageModelV4, last: boolean) => PromiseLike<T>) {
     let lastError: unknown;
-    for (const model of freeFirst(models)) {
+    const order = freeFirst(models);
+    for (const [i, model] of order.entries()) {
       try {
-        return await call(model);
+        return await call(model, i === order.length - 1);
       } catch (error) {
         lastError = error;
         if (!worthAnotherModel(error)) throw error;
@@ -91,8 +177,11 @@ export function withFallbacks(models: LanguageModelV4[]): LanguageModelV4 {
     model: first,
     middleware: {
       specificationVersion: "v4",
-      wrapGenerate: ({ params }) => attempt((model) => model.doGenerate(params)),
-      wrapStream: ({ params }) => attempt((model) => model.doStream(params)),
+      wrapGenerate: ({ params }) =>
+        attempt((model, last) => (last ? model.doGenerate(params) : generateWithin(model, params, wholeAnswerMs))),
+      // The last model in line gets all the time it needs: better slow than no answer.
+      wrapStream: ({ params }) =>
+        attempt((model, last) => (last ? model.doStream(params) : streamWithin(model, params, firstWordMs))),
     },
   });
 }
@@ -132,6 +221,9 @@ export function quickCall(maxOutputTokens: number, timeoutMs = 25_000, signal?: 
   return {
     maxOutputTokens,
     temperature: 0.2,
+    // Gemini 3's thinking counts against maxOutputTokens: with it on, translations and the
+    // progress analysis came back cut off ("could not parse"). Side calls never need it.
+    reasoning: "none" as const,
     ...(provider() === "ollama" ? { frequencyPenalty: 0.3 } : {}),
     abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     providerOptions: providerOptions(),
@@ -160,6 +252,9 @@ export function flamingoModel() {
     return {
       model: withFallbacks(unique.map((id) => google(id))),
       modelContextWindowTokens: 1_000_000,
+      // Gemini 3 models "think" before answering unless told not to: seconds of silence in a
+      // spoken chat. The SDK maps this to each model's lowest setting (budget 0 or "minimal").
+      reasoning: "none" as const,
     };
   }
 

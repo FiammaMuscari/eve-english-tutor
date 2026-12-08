@@ -137,7 +137,9 @@ async function readStored(): Promise<Stored> {
   const found = await get(BLOB_PATH, { access: "private", useCache: false });
   if (!found || found.statusCode !== 200) return { data: empty() };
   const text = await new Response(found.stream).text();
-  return { data: { ...empty(), ...JSON.parse(text) }, etag: found.blob.etag };
+  // GET answers with a weak ETag (W/"…") but put's ifMatch compares the strong one: with the
+  // prefix every save looked like a conflict and progress was never written.
+  return { data: { ...empty(), ...JSON.parse(text) }, etag: found.blob.etag.replace(/^W\//, "") };
 }
 
 /** Writes only if nobody else wrote since we read (ETag); false means "read again and retry". */

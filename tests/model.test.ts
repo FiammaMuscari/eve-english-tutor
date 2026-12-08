@@ -1,5 +1,5 @@
 import { MockLanguageModelV4 } from "ai/test";
-import { generateText } from "ai";
+import { generateText, streamText } from "ai";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { flamingoModel, forgetBusy, freeFirst, markBusy, provider, quickCall, withFallbacks } from "../agent/lib/model";
 
@@ -129,5 +129,73 @@ describe("withFallbacks: busy free-tier models hand over to the next", () => {
   it("returns a single model unchanged", () => {
     const only = ok("solo", "x");
     expect(withFallbacks([only])).toBe(only);
+  });
+});
+
+describe("withFallbacks: a model that stalls hands the turn over", () => {
+  const usage = { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } };
+  /** A streaming model that waits `delay` ms before its first word (after the usual preamble). */
+  const streaming = (id: string, text: string, delay: number) =>
+    new MockLanguageModelV4({
+      modelId: id,
+      doStream: async ({ abortSignal }) => ({
+        stream: new ReadableStream({
+          async start(c) {
+            c.enqueue({ type: "stream-start", warnings: [] });
+            await new Promise<void>((resolve, reject) => {
+              const t = setTimeout(resolve, delay);
+              abortSignal?.addEventListener("abort", () => (clearTimeout(t), reject(new Error("aborted"))));
+            }).catch((e) => c.error(e));
+            if (abortSignal?.aborted) return;
+            c.enqueue({ type: "text-start", id: "1" });
+            for (const word of text.split(" ")) c.enqueue({ type: "text-delta", id: "1", delta: word + " " });
+            c.enqueue({ type: "text-end", id: "1" });
+            c.enqueue({ type: "finish", finishReason: { unified: "stop", raw: "stop" }, usage });
+            c.close();
+          },
+        }),
+      }),
+    });
+
+  it("moves on when the first word doesn't come in time", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const result = streamText({ model: withFallbacks([streaming("slow", "late", 5_000), streaming("fast", "right away", 10)], 200), prompt: "hi", maxRetries: 0 });
+    expect((await result.text).trim()).toBe("right away");
+  });
+
+  it("keeps every word of a model that starts in time", async () => {
+    const result = streamText({ model: withFallbacks([streaming("a", "one two three", 50), streaming("b", "never", 10)], 500), prompt: "hi", maxRetries: 0 });
+    expect((await result.text).trim()).toBe("one two three");
+  });
+
+  it("gives the last model all the time it needs", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const result = streamText({ model: withFallbacks([streaming("a", "x", 5_000), streaming("b", "slow but there", 400)], 100), prompt: "hi", maxRetries: 0 });
+    expect((await result.text).trim()).toBe("slow but there");
+  });
+});
+
+describe("withFallbacks: a side call that hangs hands over too", () => {
+  const hanging = (id: string) =>
+    new MockLanguageModelV4({
+      modelId: id,
+      doGenerate: ({ abortSignal }) =>
+        new Promise((_, reject) => abortSignal?.addEventListener("abort", () => reject(new Error("aborted")))),
+    });
+  const answering = (id: string, text: string) =>
+    new MockLanguageModelV4({
+      modelId: id,
+      doGenerate: async () => ({
+        content: [{ type: "text", text }],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } },
+        warnings: [],
+      }),
+    });
+
+  it("moves on when a model never answers", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { text } = await generateText({ model: withFallbacks([hanging("stuck"), answering("ok", "done")], 1000, 150), prompt: "hi", maxRetries: 0 });
+    expect(text).toBe("done");
   });
 });

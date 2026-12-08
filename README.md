@@ -57,11 +57,11 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
 |---|---|---|
 | Instructions | Tutor persona, correction method, key sounds for Spanish speakers, Spanish→English traps, "you lead the conversation" | [`agent/instructions.md`](agent/instructions.md) |
 | Dynamic instructions | Before every turn: your measured level (and how to speak at it), weak spots, hard words, today's challenge and plan, a random opening angle and a random "move", plus the chosen topic's scene, so the opening needs no extra model call | [`agent/instructions/learner-progress.ts`](agent/instructions/learner-progress.ts) |
-| Hooks | After every turn, without relying on the model to call tools: records clarity and unclear words, analyzes mistakes, new vocabulary and facts about you, and **measures your English level** | [`agent/hooks/track-progress.ts`](agent/hooks/track-progress.ts) |
+| Hooks | After every turn, without relying on the model to call tools: records clarity and unclear words, analyzes mistakes, new vocabulary and facts about you (your long-term profile, in durable storage), and **measures your English level** | [`agent/hooks/track-progress.ts`](agent/hooks/track-progress.ts) |
 | Skills | Practice scenes: pronunciation, small talk, work, job interview, travel, restaurant, shopping, health, making friends | [`agent/skills/`](agent/skills), [`agent/lib/scenes.ts`](agent/lib/scenes.ts) |
 | Subagents | `planner` (weekly plan and daily challenge), `pronunciation` (drills built on your hard words), `corrector` (session review) | [`agent/subagents/`](agent/subagents) |
 | Tools | Session summaries, challenges, weekly plans, progress | [`agent/tools/`](agent/tools) |
-| Memory | Long-term notes about the learner | [`agent/memory/learner.ts`](agent/memory/learner.ts) |
+| Sandbox | The free in-process just-bash sandbox instead of a Vercel Sandbox VM (Flamingo runs no commands); eve's default bash/file/web tools are off, so prompts stay small and replies start sooner | [`agent/sandbox.ts`](agent/sandbox.ts), [`agent/agent.ts`](agent/agent.ts) |
 | Schedules | Daily challenge at 8:00, new weekly plan on Sundays at 20:00 | [`agent/schedules/`](agent/schedules) |
 | Channels | A custom `flamingo` channel in the same server: progress API, phrases, tips, translation, speech scores, and the **Kokoro voice streamed sentence by sentence** | [`agent/channels/flamingo.ts`](agent/channels/flamingo.ts) |
 | Sessions and streaming | Durable conversations streamed to the app, with retries when the free model is busy | eve runtime |
@@ -222,7 +222,7 @@ Repository secrets it uses (each step skips with a warning while its secret is m
 ## Project layout
 
 ```
-agent/         the eve agent: instructions, hooks, tools, memory, subagents, skills, schedules, channels
+agent/         the eve agent: instructions, hooks, tools, sandbox, subagents, skills, schedules, channels
 web/           React app: Talk (voice chat + pronunciation practice), Progress, sound settings
 e2e/           browser tests (Playwright) and live checks
 tests/         unit and regression tests (Vitest)

@@ -13,7 +13,8 @@ vi.mock("@vercel/blob", () => {
     async get(path: string) {
       const b = blobs.get(path);
       if (!b) return null;
-      return { statusCode: 200, stream: new Response(b.body).body, blob: { etag: b.etag } };
+      // like the real store: GET answers with a weak ETag (W/"…"), put's ifMatch wants the strong one
+      return { statusCode: 200, stream: new Response(b.body).body, blob: { etag: `W/${b.etag}` } };
     },
     async put(path: string, body: string, opts: { ifMatch?: string; allowOverwrite?: boolean }) {
       const hook = beforeWrite;
