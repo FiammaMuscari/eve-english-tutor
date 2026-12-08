@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="public/icon-512.png" alt="Flamingo's toucan" width="120" />
+  <img src="public/icon-512.png" alt="Flamingo, the pink flamingo with yellow headphones" width="120" />
 </p>
 
 <h1 align="center">Flamingo</h1>

@@ -30,6 +30,9 @@ export function FlamingoArt({ className, title, inWater }: ArtProps & { inWater?
       <path d="M80 118 C60 98 58 70 74 52" stroke="#f58fb0" strokeWidth="14" strokeLinecap="round" fill="none" />
       <g className="fl-head">
       <g transform="rotate(-6 84 44)">
+        {/* far headphone cup, behind the head: the headband ends on it */}
+        <ellipse cx="101" cy="26" rx="9" ry="13" transform="rotate(40 101 26)" fill="#e0a400" stroke="#2a1d22" strokeWidth="2.5" />
+        <ellipse cx="102.5" cy="24.5" rx="4.5" ry="7.5" transform="rotate(40 102.5 24.5)" fill="#ffad33" />
         {/* head */}
         <circle cx="84" cy="44" r="21" fill="#f8a1bf" stroke="#c9457a" strokeWidth="3" />
         {/* beak: thick, straight and chunky like the wordmark's F, with a black rounded tip */}

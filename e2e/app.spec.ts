@@ -119,7 +119,7 @@ test.describe("progress", () => {
 });
 
 test.describe("installable app (PWA)", () => {
-  test("has a manifest with the toucan icons", async ({ page, request }) => {
+  test("has a manifest with the app icons", async ({ page, request }) => {
     await mockApi(page);
     await page.goto("/");
     const href = await page.locator('link[rel="manifest"]').getAttribute("href");

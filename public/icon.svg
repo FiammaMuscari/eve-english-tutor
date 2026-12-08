@@ -1,26 +1,59 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" width="512" height="512">
-  <!-- App icon: our toucan (the same one as in the app, web/art.tsx ToucanArt) on its branch in the jungle.
+  <!-- App icon: Flamingo (with headphones) in the sunset lagoon, the same bird as web/art.tsx FlamingoArt.
        Full-bleed background so it also works as a maskable icon; the bird sits in the safe zone. -->
   <defs>
-    <linearGradient id="jungle" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0" stop-color="#e3f7ef"/>
-      <stop offset="1" stop-color="#b8e2c4"/>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#ffd6e3"/>
+      <stop offset="1" stop-color="#ffe9d2"/>
+    </linearGradient>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#a9dfe9"/>
+      <stop offset="1" stop-color="#72c0d3"/>
     </linearGradient>
   </defs>
-  <rect width="200" height="200" fill="url(#jungle)"/>
-  <circle cx="150" cy="46" r="22" fill="#fff4d6"/>
-  <!-- leaves in the corners -->
-  <path d="M-6 206 C14 146 54 116 124 96 C94 146 54 176 -6 206z" fill="#8cc79a" opacity=".55"/>
-  <path d="M-6 60 C10 34 28 20 60 12 C44 38 24 52 -6 60z" fill="#a8d8b2"/>
-  <svg x="10.7" y="4.3" width="152" height="171" viewBox="0 0 160 180">
-    <path d="M40 170 q40 -10 90 0" stroke="#7a5a3a" stroke-width="8" stroke-linecap="round" fill="none"/>
-    <ellipse cx="70" cy="110" rx="34" ry="50" fill="#2a2428"/>
-    <ellipse cx="72" cy="96" rx="20" ry="26" fill="#fff6dd"/>
-    <circle cx="74" cy="62" r="26" fill="#2a2428"/>
-    <circle cx="82" cy="58" r="8" fill="#7fd1e8"/>
-    <circle cx="83" cy="58" r="3.5" fill="#2a1d22"/>
-    <path d="M96 52 q50 0 56 26 q-30 6 -56 -8z" fill="#ff9a3c"/>
-    <path d="M96 66 q30 10 56 12 q-20 14 -56 0z" fill="#ffcf4a"/>
-    <path d="M140 64 q8 4 12 14 l-10 0z" fill="#e2483d"/>
+  <rect width="200" height="200" fill="url(#sky)"/>
+  <circle cx="148" cy="92" r="24" fill="#fff4d6"/>
+  <path d="M0 132 C30 112 60 116 90 126 C120 114 160 110 200 128 V140 H0z" fill="#f4b3c7" opacity=".7"/>
+  <rect y="136" width="200" height="64" fill="url(#water)"/>
+  <path d="M136 152 h30 M34 160 h24 M142 176 h20 M28 184 h16" stroke="#fff" stroke-width="2.5" stroke-linecap="round" opacity=".55"/>
+  <svg x="20" y="22" width="148" height="163" viewBox="0 0 200 220">
+    <ellipse cx="104" cy="203" rx="26" ry="4.5" fill="none" stroke="#fff" stroke-width="2.5" opacity=".55"/>
+    <ellipse cx="104" cy="203" rx="44" ry="7.5" fill="none" stroke="#fff" stroke-width="2" opacity=".25"/>
+    <path d="M104 150 L104 203" stroke="#c9457a" stroke-width="7" stroke-linecap="round"/>
+    <path d="M104 172 L122 160 L122 178" stroke="#c9457a" stroke-width="7" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+    <g>
+    <g>
+    <path d="M80 118 C60 98 58 70 74 52" stroke="#c9457a" stroke-width="20" stroke-linecap="round" fill="none"/>
+    <path d="M80 118 C60 98 58 70 74 52" stroke="#f58fb0" stroke-width="14" stroke-linecap="round" fill="none"/>
+    <g>
+    <g transform="rotate(-6 84 44)">
+    <ellipse cx="101" cy="26" rx="9" ry="13" transform="rotate(40 101 26)" fill="#e0a400" stroke="#2a1d22" stroke-width="2.5"/>
+    <ellipse cx="102.5" cy="24.5" rx="4.5" ry="7.5" transform="rotate(40 102.5 24.5)" fill="#ffad33"/>
+    <circle cx="84" cy="44" r="21" fill="#f8a1bf" stroke="#c9457a" stroke-width="3"/>
+    <g transform="rotate(9 100 46)">
+    <path d="M98 37 H123 q11 0 11 9.5 q0 9.5 -11 9.5 H98z" fill="#fff4e8" stroke="#c9457a" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M121 38.3 H123 q9.7 0 9.7 8.2 q0 8.2 -9.7 8.2 H121z" fill="#2a1d22"/>
+    <path d="M103 42 H117" stroke="#fff" stroke-width="2.4" stroke-linecap="round" opacity=".8"/>
+    </g>
+    <g>
+    <ellipse cx="91" cy="41" rx="8.5" ry="10" fill="#fff" stroke="#2a1d22" stroke-width="2"/>
+    <ellipse cx="93" cy="42.5" rx="5" ry="6.4" fill="#2a1d22"/>
+    <circle cx="95" cy="39.4" r="2.1" fill="#fff"/>
+    <circle cx="91.6" cy="45.6" r="1" fill="#fff"/>
+    <path d="M96.5 32.5 l4.5 -3.6 M92.5 31 l1.6 -5 M88 31.6 l-1.4 -4.6" stroke="#2a1d22" stroke-width="2.2" stroke-linecap="round"/>
+    </g>
+    <ellipse cx="94" cy="56" rx="5.5" ry="3.2" fill="#f2668f" opacity=".55"/>
+    <path d="M66 46 C60 16 92 8 104 24" stroke="#2a1d22" stroke-width="8" stroke-linecap="round" fill="none"/>
+    <path d="M67 40 C64 20 88 12 99 22" stroke="#6b5560" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+    <rect x="56" y="34" width="22" height="30" rx="11" fill="#ffd35c" stroke="#2a1d22" stroke-width="2.5"/>
+    <rect x="61" y="40" width="12" height="18" rx="6" fill="#ffad33"/>
+    <circle cx="62" cy="40" r="2.2" fill="#fff" opacity=".7"/>
+    </g>
+    </g>
+    </g>
+    </g>
+    <ellipse cx="104" cy="128" rx="46" ry="32" fill="#f58fb0" stroke="#c9457a" stroke-width="3"/>
+    <path d="M84 116 q24 -18 54 4 q-20 24 -54 -4z" fill="#ec6f99" stroke="#c9457a" stroke-width="2.5" stroke-linejoin="round"/>
+    <path d="M118 104 q14 4 20 14" stroke="#fff" stroke-width="3" stroke-linecap="round" fill="none" opacity=".45"/>
   </svg>
 </svg>
