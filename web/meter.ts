@@ -37,11 +37,15 @@ export async function meterMic() {
   meterStream(micStream);
 }
 
-/** Meter and play an <audio> element (Flamingo's voice). */
-export function meterAudio(audio: HTMLAudioElement) {
+/** Meter and play an <audio> element (Flamingo's voice) at a volume from 0 to 1. */
+export function meterAudio(audio: HTMLAudioElement, volume = 1) {
   const c = audioContext();
   const node = c.createMediaElementSource(audio);
-  node.connect(c.destination);
+  // Volume through a gain node: once routed into Web Audio, the element's own volume can be
+  // ignored. The meter reads before the gain, so the orb moves even when the voice is quiet.
+  const gain = c.createGain();
+  gain.gain.value = volume;
+  node.connect(gain).connect(c.destination);
   attach(node);
 }
 

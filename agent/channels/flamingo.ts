@@ -184,15 +184,18 @@ export default defineChannel({
       });
     }),
 
-    // Text → speech. Body: { text }. Returns audio (WAV from the bundled server).
+    // Text → speech. Body: { text, voice?, speed? } (the app's sound settings). Returns audio (WAV
+    // from the bundled server).
     POST("/eve/v1/flamingo/tts", async (request) => {
-      const { text } = (await request.json()) as { text: string };
+      const { text, voice, speed } = (await request.json()) as { text: string; voice?: unknown; speed?: unknown };
       const res = await fetch(`${kokoroUrl()}/v1/audio/speech`, {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
           model: process.env.KOKORO_MODEL ?? "kokoro",
-          voice: process.env.KOKORO_VOICE ?? "af_heart",
+          // Only Kokoro voice ids ("af_heart", "bm_george"…) pass through.
+          voice: typeof voice === "string" && /^[a-z]{2}_[a-z]+$/.test(voice) ? voice : (process.env.KOKORO_VOICE ?? "af_heart"),
+          speed: typeof speed === "number" && Number.isFinite(speed) ? Math.min(1.5, Math.max(0.5, speed)) : 1,
           input: text,
           response_format: "wav",
         }),

@@ -17,6 +17,7 @@ import {
 } from "./voice";
 import { compare, grade, isEcho, norm, PASS, type Attempt } from "./practice";
 import { onBrowserVoice, warmUpBrowserVoice } from "./browserVoice";
+import { getSound, setSound, SPEEDS, useSound, VOICES } from "./sound";
 
 type Part = { type: string; text?: string; id?: string };
 type Msg = { id: string; role: string; parts: Part[] };
@@ -435,13 +436,15 @@ export function Talk({ active = true }: { active?: boolean }) {
   useEffect(() => {
     getVoiceStatus().then((status) => {
       setVoice(status);
-      // No voice server (the deployed app): download Kokoro into the browser in the background.
-      if (!status.tts) warmUpBrowserVoice();
+      // No voice server (the deployed app): download Kokoro into the browser in the background,
+      // unless the learner picked the fast (device) voice in the sound settings.
+      if (!status.tts && getSound().quality === "natural") warmUpBrowserVoice();
     });
   }, []);
 
   // While Kokoro downloads into the browser, show how far along it is (the browser voice speaks meanwhile).
   const [voicePrep, setVoicePrep] = useState<number | null>(null);
+  const sound = useSound();
   useEffect(() => onBrowserVoice((state, pct) => setVoicePrep(state === "loading" ? (pct ?? 0) : null)), []);
 
   // Prefetch the translation of each new Flamingo line so the ▸ opens instantly.
@@ -785,6 +788,99 @@ export function Talk({ active = true }: { active?: boolean }) {
     };
   });
 
+  const settingsSheet = (
+    <div className="sheet settings">
+      <h3 className="settings-title">🔊 Sonido</h3>
+      <label className="toggle">
+        <input type="checkbox" checked={voiceOn} onChange={(e) => setVoiceOn(e.target.checked)} />
+        Flamingo habla en voz alta
+      </label>
+      <div className="seg" role="group" aria-label="Tipo de voz">
+        <button
+          type="button"
+          aria-pressed={sound.quality === "natural"}
+          onClick={() => {
+            setSound({ quality: "natural" });
+            if (!voice.tts) warmUpBrowserVoice();
+          }}
+        >
+          Natural
+        </button>
+        <button type="button" aria-pressed={sound.quality === "fast"} onClick={() => setSound({ quality: "fast" })}>
+          Rápida
+        </button>
+      </div>
+      <p className="settings-hint">
+        {sound.quality === "natural"
+          ? voice.tts
+            ? "Voz de estudio (Kokoro) en esta PC."
+            : "Voz de estudio (Kokoro). Se descarga una sola vez (~90 MB) y tarda un poco más en empezar a hablar."
+          : "La voz de tu dispositivo: empieza al instante, pero suena más robótica."}
+      </p>
+      <label>
+        Voz
+        <select value={sound.voice} onChange={(e) => setSound({ voice: e.target.value as (typeof VOICES)[number]["id"] })}>
+          {VOICES.map((v) => (
+            <option key={v.id} value={v.id}>
+              {v.label}
+            </option>
+          ))}
+        </select>
+      </label>
+      <div className="seg" role="group" aria-label="Velocidad">
+        {SPEEDS.map((sp) => (
+          <button key={sp.value} type="button" aria-pressed={sound.speed === sp.value} onClick={() => setSound({ speed: sp.value })}>
+            {sp.label}
+          </button>
+        ))}
+      </div>
+      <label>
+        Volumen
+        <input
+          type="range"
+          min={0}
+          max={1}
+          step={0.05}
+          value={sound.volume}
+          onChange={(e) => setSound({ volume: Number(e.target.value) })}
+          aria-valuetext={`${Math.round(sound.volume * 100)}%`}
+        />
+        <span className="settings-value">{Math.round(sound.volume * 100)}%</span>
+      </label>
+      <button
+        type="button"
+        className="try-voice"
+        disabled={!voiceOn}
+        onClick={() => {
+          audioContext(); // unlock audio on this tap
+          void say("Hi! This is how I sound. Ready to practice?");
+        }}
+      >
+        <SpeakerIcon /> Probar la voz
+      </button>
+
+      <h3 className="settings-title">🎙️ Micrófono</h3>
+      <label>
+        <select value={activeEngine} onChange={(e) => setEngine(e.target.value as Engine)} disabled={listening}>
+          <option value="whisper" disabled={!voice.stt}>
+            Whisper · en esta PC · revisa la pronunciación
+          </option>
+          <option value="browser" disabled={!browserSttAvailable()}>
+            Chrome / Edge · texto en vivo
+          </option>
+        </select>
+      </label>
+      <label className="toggle">
+        <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} />
+        Manos libres: el micrófono se abre solo y envía cuando dejas de hablar
+      </label>
+      <label className="toggle">
+        <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
+        Revisar antes de enviar
+      </label>
+    </div>
+  );
+
   if (!started) {
     return (
       <section className="stage start">
@@ -814,6 +910,14 @@ export function Talk({ active = true }: { active?: boolean }) {
             </button>
           ))}
         </div>
+        <button
+          className={`start-settings ${panel === "settings" ? "on" : ""}`}
+          aria-expanded={panel === "settings"}
+          onClick={() => setPanel(panel === "settings" ? "none" : "settings")}
+        >
+          <SlidersIcon /> Sonido y ajustes
+        </button>
+        {panel === "settings" && settingsSheet}
       </section>
     );
   }
@@ -1051,33 +1155,7 @@ export function Talk({ active = true }: { active?: boolean }) {
         </div>
       )}
 
-      {panel === "settings" && (
-        <div className="sheet settings">
-          <label>
-            🎙️
-            <select value={activeEngine} onChange={(e) => setEngine(e.target.value as Engine)} disabled={listening}>
-              <option value="whisper" disabled={!voice.stt}>
-                Whisper · this PC · checks pronunciation
-              </option>
-              <option value="browser" disabled={!browserSttAvailable()}>
-                Chrome / Edge · live text
-              </option>
-            </select>
-          </label>
-          <label className="toggle">
-            <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} />
-            Manos libres: el micrófono se abre solo y envía cuando dejas de hablar
-          </label>
-          <label className="toggle">
-            <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
-            Review before sending
-          </label>
-          <label className="toggle">
-            <input type="checkbox" checked={voiceOn} onChange={(e) => setVoiceOn(e.target.checked)} />
-            🔊 Voice
-          </label>
-        </div>
-      )}
+      {panel === "settings" && settingsSheet}
     </section>
   );
 }

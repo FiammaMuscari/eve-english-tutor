@@ -21,7 +21,7 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
 | Memory | Long-term notes about the learner (local disk / Vercel Blob) | `agent/memory/learner.ts` |
 | Tools | Session summaries, challenges, weekly plans, progress | `agent/tools/` |
 | Subagents | `planner` (weekly plan + daily challenge), `pronunciation` (drills built on your hard words), `corrector` (session review) | `agent/subagents/` |
-| Skills | Practice scenes: pronunciation, small talk, work, job interview, travel, restaurant, shopping, health, making friends | `agent/skills/` |
+| Skills | Practice scenes: pronunciation, small talk, work, job interview, travel, restaurant, shopping, health, making friends. The picked topic's scene also goes straight into the live notes, so the opening needs no extra model call | `agent/skills/`, `agent/lib/scenes.ts` |
 | Schedules | Daily challenge at 8:00, new weekly plan on Sundays at 20:00 | `agent/schedules/` |
 | Channels | Custom `flamingo` channel: dashboard API, phrases, pronunciation tips, translation, speech scores and the voice proxy | `agent/channels/flamingo.ts` |
 | React client | The web app talks to the agent through `useEveAgent` (`eve/react`), served by `eveVite()` | `web/`, `vite.config.ts` |

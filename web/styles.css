@@ -258,7 +258,22 @@ form.sheet { display: flex; gap: 8px; align-items: center; }
 .settings { display: flex; flex-direction: column; gap: 10px; color: var(--muted); font-size: 14px; }
 .settings label { display: flex; gap: 8px; align-items: center; }
 .settings select { flex: 1; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
-.toggle input { accent-color: var(--accent); width: 18px; height: 18px; }
+.toggle input { accent-color: var(--accent); width: 18px; height: 18px; flex: none; }
+.settings-title { margin: 4px 0 -2px; font-size: 13px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); }
+.settings-title ~ .settings-title { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
+.settings-hint { margin: -4px 0 0; font-size: 12px; line-height: 1.4; }
+.settings input[type="range"] { flex: 1; accent-color: var(--accent); }
+.settings-value { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
+/* Segmented choices (voice type, speed) */
+.seg { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+.seg button { flex: 1; border: 0; border-radius: 9px; padding: 7px 6px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+.try-voice { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 99px; padding: 7px 14px; background: var(--bg); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.try-voice:disabled { opacity: 0.5; cursor: default; }
+.try-voice svg, .start-settings svg { width: 16px; height: 16px; }
+.start-settings { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 99px; padding: 7px 14px; background: var(--panel); color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.start-settings.on { color: var(--ink); border-color: var(--accent); }
+.stage.start .sheet.settings { max-width: 420px; }
 
 mark.unclear { background: none; color: inherit; text-decoration: underline wavy var(--gold) 2px; text-underline-offset: 5px; }
 

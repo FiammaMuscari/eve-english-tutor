@@ -3,8 +3,6 @@
  * (the deployed version), keeps using the browser's own voice until the model is downloaded, and
  * switches to Kokoro as soon as it's ready.
  */
-const VOICE = "af_heart"; // the same voice as the local voice server (KOKORO_VOICE)
-
 let worker: Worker | null = null;
 let state: "idle" | "loading" | "ready" | "failed" = "idle";
 let nextId = 0;
@@ -63,13 +61,13 @@ export function onBrowserVoice(fn: (s: typeof state, pct?: number) => void) {
   return () => void listeners.delete(fn);
 }
 
-/** Synthesizes one chunk of text to a WAV blob. */
-export function synthesize(text: string, speed = 1): Promise<Blob> {
+/** Synthesizes one chunk of text to a WAV blob, with a Kokoro voice (see sound.ts). */
+export function synthesize(text: string, voice: string, speed = 1): Promise<Blob> {
   if (!worker || state !== "ready") return Promise.reject(new Error("Kokoro isn't ready"));
   const id = ++nextId;
   return new Promise<ArrayBuffer>((resolve, reject) => {
     waiting.set(id, { resolve, reject });
-    worker!.postMessage({ type: "speak", id, text, voice: VOICE, speed });
+    worker!.postMessage({ type: "speak", id, text, voice, speed });
   }).then((wav) => new Blob([wav], { type: "audio/wav" }));
 }
 
@@ -84,5 +82,10 @@ export function sentences(text: string) {
     if (out.length && out[out.length - 1]!.length < 12) out[out.length - 1] += ` ${s}`;
     else out.push(s);
   }
+  // The first clip decides how long the learner waits (synthesis time grows with the text), so
+  // a long first sentence is cut at its first comma: the rest is made while that part plays.
+  const first = out[0];
+  const cut = first && first.length > 70 ? /^(.{15,60}?[,;:])\s+(.+)$/s.exec(first) : null;
+  if (cut) out.splice(0, 1, cut[1]!, cut[2]!);
   return out;
 }

@@ -1,6 +1,8 @@
 import { defineDynamic, defineInstructions } from "eve/instructions";
-import { isStart } from "../lib/markers";
+import { deliveries } from "eve/events";
+import { isStart, startTopic } from "../lib/markers";
 import { pickPhrase } from "../lib/phrases";
+import { isScene, SCENES, type SceneName } from "../lib/scenes";
 import { progressSummary, readData } from "../lib/store";
 
 const LABELS: Record<string, string> = {
@@ -54,9 +56,33 @@ export default defineDynamic(async (ctx) => {
   // it's shown, so an opening gets only the opening notes (no drills, hard words or corrections).
   const said = ctx.turn.input.map((part) => (part.kind === "text" ? part.text : "")).join(" ").trim();
   const kind: TurnKind = isStart(said) ? "opening" : /target "/.test(said) ? "practice" : "chat";
-  const content = await ctx.memo(`learner-progress:${ctx.turn.id}`, async () => buildContent(kind));
+  const scene = kind === "practice" ? "pronunciation" : sessionScene(ctx.view);  const content = await ctx.memo(`learner-progress:${ctx.turn.id}`, async () =>
+    [await buildContent(kind), scene && sceneNotes(scene)].filter(Boolean).join("\n\n"),
+  );
   return defineInstructions({ content });
 });
+
+/** The topic the learner picked for this session: the latest `[start: <topic>]` message. */
+function sessionScene(view: Parameters<typeof deliveries>[0]): SceneName | null {
+  for (const d of [...deliveries(view)].reverse()) {
+    const text = (d.parts ?? []).map((p) => (p.kind === "text" ? p.text : "")).join(" ").trim();
+    if (isStart(text)) {
+      const topic = startTopic(text);
+      return isScene(topic) ? topic : null;
+    }
+  }
+  return null;
+}
+
+/**
+ * The scene's skill, already in the prompt. Loading it with a tool call would cost one more
+ * model call (a few seconds on the free hosted model) before Flamingo can say anything.
+ */
+function sceneNotes(scene: SceneName) {
+  return `# The "${scene}" skill (already loaded: never call eve__skill for it)
+
+${SCENES[scene].content}`;
+}
 
 type TurnKind = "opening" | "practice" | "chat";
 
