@@ -1,0 +1,116 @@
+import { MockLanguageModelV4 } from "ai/test";
+import { generateText } from "ai";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { flamingoModel, provider, quickCall, withFallbacks } from "../agent/lib/model";
+
+const KEYS = ["FLAMINGO_MODEL_PROVIDER", "GOOGLE_GENERATIVE_AI_API_KEY", "VERCEL", "AI_GATEWAY_API_KEY", "VERCEL_OIDC_TOKEN", "GATEWAY_FALLBACK_MODELS"];
+afterEach(() => {
+  for (const k of KEYS) vi.unstubAllEnvs();
+});
+const env = (vars: Record<string, string>) => {
+  for (const k of KEYS) vi.stubEnv(k, "");
+  for (const [k, v] of Object.entries(vars)) vi.stubEnv(k, v);
+};
+
+describe("which brain Flamingo uses", () => {
+  it.each([
+    [{}, "ollama"],
+    [{ GOOGLE_GENERATIVE_AI_API_KEY: "k" }, "gemini"],
+    [{ VERCEL: "1" }, "gateway"],
+    [{ VERCEL_OIDC_TOKEN: "t" }, "gateway"],
+    [{ AI_GATEWAY_API_KEY: "k" }, "gateway"],
+    [{ VERCEL: "1", GOOGLE_GENERATIVE_AI_API_KEY: "k" }, "gemini"],
+    [{ FLAMINGO_MODEL_PROVIDER: "ollama", GOOGLE_GENERATIVE_AI_API_KEY: "k" }, "ollama"],
+    [{ FLAMINGO_MODEL_PROVIDER: " Gateway " }, "gateway"],
+    [{ FLAMINGO_MODEL_PROVIDER: "nonsense", GOOGLE_GENERATIVE_AI_API_KEY: "k" }, "gemini"],
+  ] as [Record<string, string>, string][])("%j → %s", (vars, expected) => {
+    env(vars);
+    expect(provider()).toBe(expected);
+  });
+
+  it("gateway: a model id string with fallbacks", () => {
+    env({ FLAMINGO_MODEL_PROVIDER: "gateway" });
+    const m = flamingoModel() as { model: unknown; modelOptions?: { providerOptions: { gateway: { models: string[] } } } };
+    expect(typeof m.model).toBe("string");
+    expect(m.modelOptions?.providerOptions.gateway.models.length).toBeGreaterThan(0);
+    env({ FLAMINGO_MODEL_PROVIDER: "gateway", GATEWAY_FALLBACK_MODELS: "a/b, c/d ," });
+    expect((flamingoModel() as typeof m).modelOptions?.providerOptions.gateway.models).toEqual(["a/b", "c/d"]);
+  });
+
+  it("gemini and ollama: model instances with a context window", () => {
+    env({ FLAMINGO_MODEL_PROVIDER: "gemini", GOOGLE_GENERATIVE_AI_API_KEY: "k" });
+    expect(flamingoModel().modelContextWindowTokens).toBe(1_000_000);
+    env({ FLAMINGO_MODEL_PROVIDER: "ollama" });
+    expect(flamingoModel().modelContextWindowTokens).toBe(16_384);
+  });
+});
+
+describe("quickCall: guard rails for side calls", () => {
+  it("caps output and sets a timeout", () => {
+    env({ FLAMINGO_MODEL_PROVIDER: "gemini" });
+    const q = quickCall(120, 1000);
+    expect(q.maxOutputTokens).toBe(120);
+    expect(q.abortSignal).toBeInstanceOf(AbortSignal);
+    expect("frequencyPenalty" in q).toBe(false);
+  });
+  it("adds the anti-loop penalty only for Ollama", () => {
+    env({ FLAMINGO_MODEL_PROVIDER: "ollama" });
+    expect(quickCall(10)).toMatchObject({ frequencyPenalty: 0.3 });
+  });
+  it("aborts with the caller's signal too", () => {
+    const ctrl = new AbortController();
+    const q = quickCall(10, 60_000, ctrl.signal);
+    ctrl.abort();
+    expect(q.abortSignal.aborted).toBe(true);
+  });
+});
+
+describe("withFallbacks: busy free-tier models hand over to the next", () => {
+  const ok = (id: string, text: string) =>
+    new MockLanguageModelV4({
+      modelId: id,
+      doGenerate: async () => ({
+        content: [{ type: "text", text }],
+        finishReason: { unified: "stop", raw: "stop" },
+        usage: { inputTokens: { total: 1, noCache: 1, cacheRead: 0, cacheWrite: 0 }, outputTokens: { total: 1, text: 1, reasoning: 0 } },
+        warnings: [],
+      }),
+    });
+  const failing = (id: string, statusCode: number) =>
+    new MockLanguageModelV4({
+      modelId: id,
+      doGenerate: async () => {
+        throw Object.assign(new Error(`${id} says ${statusCode}`), { statusCode });
+      },
+    });
+
+  it.each([429, 503, 500, 404])("moves on after a %i", async (status) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { text } = await generateText({ model: withFallbacks([failing("a", status), ok("b", "from b")]), prompt: "hi", maxRetries: 0 });
+    expect(text).toBe("from b");
+    expect(warn).toHaveBeenCalledOnce();
+  });
+
+  it("tries every model in order", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { text } = await generateText({ model: withFallbacks([failing("a", 429), failing("b", 503), ok("c", "from c")]), prompt: "hi", maxRetries: 0 });
+    expect(text).toBe("from c");
+  });
+
+  it("doesn't hide real request errors (400, 401)", async () => {
+    const second = ok("b", "never");
+    const model = withFallbacks([failing("a", 400), second]);
+    await expect(generateText({ model, prompt: "hi", maxRetries: 0 })).rejects.toThrow("a says 400");
+    expect(second.doGenerateCalls).toHaveLength(0);
+  });
+
+  it("fails with the last error when every model is busy", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    await expect(generateText({ model: withFallbacks([failing("a", 429), failing("b", 429)]), prompt: "hi", maxRetries: 0 })).rejects.toThrow("b says 429");
+  });
+
+  it("returns a single model unchanged", () => {
+    const only = ok("solo", "x");
+    expect(withFallbacks([only])).toBe(only);
+  });
+});

@@ -15,6 +15,7 @@ import {
   type VoiceStatus,
   type WordScore,
 } from "./voice";
+import { compare, grade, isEcho, norm, PASS, type Attempt } from "./practice";
 
 type Part = { type: string; text?: string; id?: string };
 type Msg = { id: string; role: string; parts: Part[] };
@@ -49,11 +50,6 @@ function saveScores(text: string, words: WordScore[]) {
 }
 /** Sentences sent before Whisper scored them: shown in gray until their colors arrive. */
 const pending = new Set<string>();
-const norm = (w: string) => w.toLowerCase().replace(/[^\p{L}'-]/gu, "");
-const grade = (p: number) => (p >= 0.8 ? "good" : p >= 0.55 ? "ok" : "bad");
-
-/** How a spoken attempt matched the target phrase: per target word, its score or null if missed. */
-type Attempt = { target: string; marks: (number | null)[]; score: number };
 const ATTEMPTS_KEY = "flamingo.attempts";
 const attempts = new Map<string, Attempt>(JSON.parse(localStorage.getItem(ATTEMPTS_KEY) ?? "[]"));
 function saveAttempt(text: string, attempt: Attempt) {
@@ -61,40 +57,9 @@ function saveAttempt(text: string, attempt: Attempt) {
   localStorage.setItem(ATTEMPTS_KEY, JSON.stringify([...attempts].slice(-60)));
 }
 
-function compare(target: string, heard: Heard): Attempt {
-  const t = target.split(/\s+/).filter((x) => norm(x));
-  const h: WordScore[] = heard.words?.length
-    ? heard.words
-    : heard.text.split(/\s+/).map((word) => ({ word, probability: heard.clarity ?? 0.85 }));
-  const tn = t.map(norm);
-  const hn = h.map((w) => norm(w.word));
-  // Longest common subsequence: which target words were actually said, in order.
-  const L = Array.from({ length: tn.length + 1 }, () => new Array<number>(hn.length + 1).fill(0));
-  for (let i = tn.length - 1; i >= 0; i--)
-    for (let j = hn.length - 1; j >= 0; j--)
-      L[i]![j] = tn[i] === hn[j] ? 1 + L[i + 1]![j + 1]! : Math.max(L[i + 1]![j]!, L[i]![j + 1]!);
-  const marks: (number | null)[] = new Array(tn.length).fill(null);
-  for (let i = 0, j = 0; i < tn.length && j < hn.length; ) {
-    if (tn[i] === hn[j]) marks[i++] = h[j++]!.probability;
-    else if (L[i + 1]![j]! >= L[i]![j + 1]!) i++;
-    else j++;
-  }
-  const score = marks.reduce<number>((a, p) => a + (p ?? 0), 0) / Math.max(1, tn.length);
-  return { target: t.join(" "), marks, score };
-}
-
-/** Practice: say at least 70% of the phrase well and you move on; below that, repeat it. */
-const PASS = 0.7;
 /** How long the review of weak words waits before the next phrase comes by itself. */
 const REVIEW_MS = 12000;
 const CHEERS = ["Nice! 🎉", "Great job! ✨", "Spot on! 🎯", "Nailed it! 🔥", "Awesome! 💪", "Love it! 🦩", "Smooth! 😎"];
-
-/** True when what the mic heard is mostly the line Flamingo just said (its own voice leaking in). */
-function isEcho(said: string, heard: string) {
-  const mine = new Set(said.split(/\s+/).map(norm).filter(Boolean));
-  const words = heard.split(/\s+/).map(norm).filter(Boolean);
-  return words.length >= 5 && words.filter((w) => mine.has(w)).length / words.length >= 0.8;
-}
 
 /** The target phrase, each word colored by how well it was said (missed words in red, crossed). */
 function AttemptView({ attempt, onWord }: { attempt: Attempt; onWord: (w: string) => void }) {
@@ -818,18 +783,16 @@ export function Talk({ active = true }: { active?: boolean }) {
         <LeavesArt className="deco deco-leaves-r" />
         <CapybaraArt className="deco deco-capy" />
         <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" hint />
-        <p className="tap">Toca a Flamingo o elige un tema</p>
+        <p className="tap">Elige un tema y haz clic en Flamingo</p>
         <div className="topics" aria-label="Temas">
           {TOPICS.map((t) => (
             <button
               key={t.id || "free"}
               className={`topic ${t.tint} ${topic === t.id ? "on" : ""}`}
-              title={topic === t.id ? "Tu último tema" : undefined}
-              onClick={() => {
-                // One tap: pick the topic and start right away.
-                setTopic(t.id);
-                begin(t.id);
-              }}
+              aria-pressed={topic === t.id}
+              title={topic === t.id ? "Tema elegido: toca a Flamingo para empezar" : undefined}
+              // Picking a topic only selects it (★); tapping Flamingo starts the conversation.
+              onClick={() => setTopic(t.id)}
             >
               <span className="topic-emoji">{t.emoji}</span>
               <small>{t.label}</small>

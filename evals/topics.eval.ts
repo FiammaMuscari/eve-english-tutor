@@ -9,8 +9,8 @@ const TOPICS = [
   { id: "", label: "Libre", about: null },
   { id: "small-talk", label: "Charla", about: null },
   { id: "work", label: "Trabajo", about: /work|job|office|meeting|boss|colleague|team|project|interview|shift|career/i },
-  { id: "travel", label: "Viajes", about: /trip|travel|airport|flight|plane|hotel|visit|vacation|holiday|passport|city|country|beach|luggage|abroad/i },
-  { id: "restaurant", label: "Comida", about: /food|eat|order|menu|restaurant|dish|table|hungry|drink|waiter|meal|cook|taste/i },
+  { id: "travel", label: "Viajes", about: /trip|travel|airport|flight|fly|plane|board|gate|hotel|visit|vacation|holiday|passport|city|country|beach|luggage|baggage|abroad/i },
+  { id: "restaurant", label: "Comida", about: /food|eat|order|menu|restaurant|caf[eé]|coffee|breakfast|lunch|dinner|dish|table|hungry|drink|waiter|meal|cook|taste|get (you|started)/i },
 ];
 
 /** Checks shared by every Flamingo reply. */
@@ -19,6 +19,7 @@ function checkReply(t: Parameters<Parameters<typeof defineEval>[0]["test"]>[0], 
   t.check(text, satisfies((s: string) => s.length > 10, "replies with real text"));
   t.check(text, satisfies((s: string) => !/[¿¡ñ]/.test(s), "speaks English (no Spanish)"));
   t.check(text, satisfies((s: string) => !/^\W*(hey|hi|hello)\b/i.test(s), "doesn't open with Hey/Hi/Hello"));
+  t.check(text, satisfies((s: string) => !/\[(speech check|start)/i.test(s), "never echoes the app's [notes]"));
   // Flamingo leads: every reply ends with a question or a task for the learner.
   t.check(text, includes(/\?|Say:/));
 }

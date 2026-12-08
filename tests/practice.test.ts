@@ -1,0 +1,81 @@
+import { describe, expect, it } from "vitest";
+import { compare, grade, isEcho, norm, PASS } from "../web/practice";
+
+const heard = (pairs: [string, number][]) => ({
+  text: pairs.map(([w]) => w).join(" "),
+  words: pairs.map(([word, probability]) => ({ word, probability })),
+});
+
+describe("norm and grade", () => {
+  it("compares words by letters only", () => {
+    expect(norm("Three,")).toBe("three");
+    expect(norm("it's")).toBe("it's");
+    expect(norm("¡Hola!")).toBe("hola");
+    expect(norm("—")).toBe("");
+  });
+  it("grades by confidence", () => {
+    expect(grade(0.95)).toBe("good");
+    expect(grade(0.8)).toBe("good");
+    expect(grade(0.6)).toBe("ok");
+    expect(grade(0.55)).toBe("ok");
+    expect(grade(0.2)).toBe("bad");
+  });
+});
+
+describe("compare: how an attempt matched the target phrase", () => {
+  it("scores a perfect attempt with each word's confidence", () => {
+    const a = compare("I think it's three.", heard([["I", 1], ["think", 0.9], ["it's", 0.8], ["three", 0.7]]));
+    expect(a.marks).toEqual([1, 0.9, 0.8, 0.7]);
+    expect(a.score).toBeCloseTo(0.85);
+    expect(a.score).toBeGreaterThanOrEqual(PASS);
+  });
+
+  it("marks missed words as null and lowers the score", () => {
+    const a = compare("Can I have a glass of water", heard([["Can", 1], ["I", 1], ["have", 1], ["water", 0.9]]));
+    expect(a.marks).toEqual([1, 1, 1, null, null, null, 0.9]);
+    expect(a.score).toBeLessThan(PASS);
+  });
+
+  it("ignores extra words and punctuation, keeps order", () => {
+    const a = compare("Have a good weekend!", heard([["um", 0.4], ["have", 0.9], ["a", 0.9], ["really", 0.9], ["good", 0.9], ["weekend", 0.9]]));
+    expect(a.marks).toEqual([0.9, 0.9, 0.9, 0.9]);
+  });
+
+  it("doesn't count words said in the wrong order twice", () => {
+    const a = compare("one two three", heard([["three", 1], ["two", 1], ["one", 1]]));
+    expect(a.marks.filter((m) => m !== null)).toHaveLength(1);
+  });
+
+  it("uses the sentence clarity when the recognizer gave no per-word scores", () => {
+    const a = compare("This is my favorite song", { text: "this is my favorite song", clarity: 0.6 });
+    expect(a.marks).toEqual([0.6, 0.6, 0.6, 0.6, 0.6]);
+    const b = compare("This is my song", { text: "this is my song" });
+    expect(b.score).toBeCloseTo(0.85);
+  });
+
+  it("handles an empty attempt and an empty target", () => {
+    expect(compare("Hello there", { text: "" }).score).toBe(0);
+    expect(compare("", heard([["hello", 1]])).score).toBe(0);
+  });
+
+  it("passes at 70% and not below", () => {
+    expect(PASS).toBe(0.7);
+    const target = "a b c d e f g h i j";
+    const said = (n: number) => heard(target.split(" ").slice(0, n).map((w) => [w, 1] as [string, number]));
+    expect(compare(target, said(7)).score).toBeGreaterThanOrEqual(PASS);
+    expect(compare(target, said(6)).score).toBeLessThan(PASS);
+  });
+});
+
+describe("isEcho: the mic picking up Flamingo's own voice", () => {
+  const said = "What did you have for breakfast this morning?";
+  it("flags a transcript that is mostly Flamingo's last line", () => {
+    expect(isEcho(said, "what did you have for breakfast")).toBe(true);
+    expect(isEcho(said, "What did you have for breakfast this morning")).toBe(true);
+  });
+  it("lets the learner's real answers through", () => {
+    expect(isEcho(said, "I had eggs and coffee this morning")).toBe(false);
+    expect(isEcho(said, "breakfast")).toBe(false); // too short to judge
+    expect(isEcho(said, "for breakfast I had toast")).toBe(false);
+  });
+});

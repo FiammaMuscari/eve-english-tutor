@@ -1,0 +1,72 @@
+name: CI
+
+# Every push and pull request: typecheck, unit tests and both builds (fast, no secrets, no model).
+# Pushes to main, a nightly run and manual runs also replay the eve evals against the real model
+# (Gemini free tier), so a prompt or model change that breaks a conversation shows up here.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 9 * * *" # every day, 06:00 in Buenos Aires
+  workflow_dispatch:
+    inputs:
+      repeat:
+        description: "Runs per eval (more runs catch flaky model behavior, but use more free quota)"
+        default: "1"
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Typecheck, unit tests, build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - name: Typecheck (agent, evals, tests and web)
+        run: npm run typecheck
+      - name: Unit and regression tests
+        run: npm test
+      - name: Build the web app (PWA)
+        run: npm run build
+      - name: Build the eve agent
+        run: npx eve build
+
+  evals:
+    name: Conversation evals (real model)
+    needs: check
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FLAMINGO_MODEL_PROVIDER: gemini
+      GOOGLE_GENERATIVE_AI_API_KEY: ${{ secrets.GOOGLE_GENERATIVE_AI_API_KEY }}
+      FLAMINGO_DATA_DIR: ${{ github.workspace }}/.data-ci
+    steps:
+      - name: Skip without a model key
+        if: env.GOOGLE_GENERATIVE_AI_API_KEY == ''
+        run: echo "::warning::Add the GOOGLE_GENERATIVE_AI_API_KEY repository secret to run the evals."
+      - uses: actions/checkout@v4
+        if: env.GOOGLE_GENERATIVE_AI_API_KEY != ''
+      - uses: actions/setup-node@v4
+        if: env.GOOGLE_GENERATIVE_AI_API_KEY != ''
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+        if: env.GOOGLE_GENERATIVE_AI_API_KEY != ''
+      - name: Run the evals
+        if: env.GOOGLE_GENERATIVE_AI_API_KEY != ''
+        # One run per eval by default: the Gemini free tier allows only a few requests a minute.
+        run: npx eve eval --repeat ${{ inputs.repeat || '1' }}

@@ -14,7 +14,10 @@
     "deploy": "eve deploy",
     "eval": "eve eval",
     "start": "eve start",
-    "typecheck": "tsc && tsc -p web"
+    "typecheck": "tsc && tsc -p web",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.133",
@@ -33,7 +36,8 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "just-bash": "^3.6.2",
-    "typescript": "7.0.2"
+    "typescript": "7.0.2",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": "26.x"

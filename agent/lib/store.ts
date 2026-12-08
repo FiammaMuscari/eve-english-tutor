@@ -98,7 +98,11 @@ const empty = (): FlamingoData => ({
 });
 
 export function dataDir() {
-  return process.env.FLAMINGO_DATA_DIR ?? path.resolve(process.cwd(), ".data");
+  if (process.env.FLAMINGO_DATA_DIR) return process.env.FLAMINGO_DATA_DIR;
+  // Vercel's file system is read-only except /tmp, which is wiped when an instance restarts.
+  // Good enough for a demo; a real deployment needs a durable store.
+  if (process.env.VERCEL) return "/tmp/flamingo";
+  return path.resolve(process.cwd(), ".data");
 }
 
 const dataFile = () => path.join(dataDir(), "flamingo.json");

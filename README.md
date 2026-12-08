@@ -43,9 +43,15 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
 
 | | Local | Deployed |
 |---|---|---|
-| Brain | Ollama `qwen3:8b` on your GPU | Gemini free tier |
+| Brain | Gemini free tier (`gemini-3.5-flash-lite`, falls back to other free Gemini models when busy), or Ollama `qwen3:8b` on your GPU | Gemini free tier |
 | Speech → text | Whisper `large-v3-turbo` (GPU if available, else CPU) + Chrome/Edge live preview | Browser Web Speech API |
 | Text → speech | Kokoro (`kokoro-onnx`) | Browser Web Speech API |
+| App | Installable PWA (works offline for the app shell) | Same |
+
+`FLAMINGO_MODEL_PROVIDER` picks the brain (`gemini`, `ollama` or `gateway`); see [.env.example](.env.example).
+The Vercel AI Gateway (eve's built-in path) also works, but Vercel only unlocks its free credit
+once the account has a credit card on file. eve's default `web_search` tool is turned off: Google's
+search grounding isn't part of the Gemini free tier, and a tutor doesn't need the web.
 
 ## Run it (Windows)
 
@@ -64,6 +70,26 @@ http://localhost:5173. Use Chrome or Edge and allow the microphone. Press the mi
 <kbd>Space</kbd>) to talk. The first start downloads the voice models (~800 MB, plus ~1 GB of
 CUDA libraries on NVIDIA machines).
 
+## Tests and CI/CD
+
+```powershell
+npm test            # unit and regression tests (Vitest, no model needed, < 1 s)
+npm run check       # typecheck + tests + production build
+npm run eval        # eve evals: real conversations against the model (needs a running brain)
+```
+
+- **Unit tests** (`tests/`) pin the deterministic logic: hidden-note parsing, practice scoring and
+  the 70% pass rule, echo detection, the ¿/¡ fixer, streaks, levels, pronunciation stats, phrase
+  picking, sound tips, model selection and the free-tier fallback chain.
+- **Evals** (`evals/`) replay what each start-screen topic does and check Flamingo's replies
+  (English only, leads with a question, on topic, never echoes the app's notes).
+- **CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)): every push and pull request runs the
+  typecheck, the tests and both builds. Pushes to `main`, a nightly run and manual runs also run
+  the evals against Gemini; add the `GOOGLE_GENERATIVE_AI_API_KEY` repository secret for that job.
+- **CD**: connect the GitHub repository to the Vercel project (Vercel → Project → Settings → Git).
+  Every pull request then gets a preview deployment and `main` deploys to production. Add
+  `GOOGLE_GENERATIVE_AI_API_KEY` to the Vercel project's environment variables.
+
 ## Project layout
 
 ```
@@ -72,4 +98,7 @@ web/           React app: Talk (voice chat + pronunciation practice) and Progres
 voice-server/  local Whisper + Kokoro server (OpenAI-compatible audio API)
 scripts/       start scripts
 docs/          plan and roadmap
+tests/         unit and regression tests (Vitest)
+evals/         eve evals (real conversations)
+public/        PWA manifest, service worker and icons
 ```

@@ -32,9 +32,12 @@ export function FlamingoArt({ className, title, inWater }: ArtProps & { inWater?
       <g transform="rotate(-6 84 44)">
         {/* head */}
         <circle cx="84" cy="44" r="21" fill="#f8a1bf" stroke="#c9457a" strokeWidth="3" />
-        {/* beak */}
-        <path d="M102 41 q21 2 23 19 q-4 3 -8 -2 q-6 -8 -16 -7z" fill="#fff4e8" stroke="#c9457a" strokeWidth="2.5" strokeLinejoin="round" />
-        <path d="M116.5 52 q8 2 8.5 8 q-4 3 -8.5 -2z" fill="#2a1d22" />
+        {/* beak: thick, straight and chunky like the wordmark's F, with a black rounded tip */}
+        <g transform="rotate(9 100 46)">
+          <path d="M98 37 H123 q11 0 11 9.5 q0 9.5 -11 9.5 H98z" fill="#fff4e8" stroke="#c9457a" strokeWidth="2.5" strokeLinejoin="round" />
+          <path d="M121 38.3 H123 q9.7 0 9.7 8.2 q0 8.2 -9.7 8.2 H121z" fill="#2a1d22" />
+          <path d="M103 42 H117" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" opacity=".8" />
+        </g>
         {/* big cartoon eye with lashes */}
         <g className="fl-eye">
         <ellipse cx="91" cy="41" rx="8.5" ry="10" fill="#fff" stroke="#2a1d22" strokeWidth="2" />
@@ -70,16 +73,19 @@ export function FlamingoF({ className }: ArtProps) {
   return (
     <svg className={className} viewBox="0 0 62 100" aria-hidden>
       {/* stem: leg + neck */}
-      <path d="M17 58 L17 95" stroke="#e86a92" strokeWidth="7" strokeLinecap="round" />
-      <path d="M17 60 L17 22" stroke="#f58fb0" strokeWidth="12" strokeLinecap="round" />
+      {/* stem as thick as the wordmark's black letters */}
+      <path d="M17 58 L17 95" stroke="#e86a92" strokeWidth="11" strokeLinecap="round" />
+      <path d="M17 60 L17 22" stroke="#f58fb0" strokeWidth="16" strokeLinecap="round" />
       {/* middle bar: body and wing */}
-      <ellipse cx="32" cy="57" rx="19" ry="10" fill="#f58fb0" />
-      <path d="M22 54 q13 -8 27 1 q-11 9 -27 -1z" fill="#ec6f99" />
+      <ellipse cx="33" cy="57" rx="20" ry="12" fill="#f58fb0" />
+      <path d="M22 54 q14 -9 29 1 q-12 10 -29 -1z" fill="#ec6f99" />
+      {/* far headphone cup, behind the head: only its edge peeks out */}
+      <ellipse cx="29.5" cy="6.5" rx="4.2" ry="5.6" transform="rotate(35 29.5 6.5)" fill="#e0a400" stroke="#2a1d22" strokeWidth="1.1" />
       {/* head */}
       <circle cx="20" cy="15" r="12" fill="#f8a1bf" />
-      {/* the little detail: Flamingo's yellow headphones (band over the head, cup on the back) */}
-      <path d="M10.5 15 C7.5 3 19 -0.5 26.5 4.5" stroke="#c98a00" strokeWidth="3.6" strokeLinecap="round" fill="none" />
-      <path d="M10.5 15 C7.5 3 19 -0.5 26.5 4.5" stroke="#ffd35c" strokeWidth="2" strokeLinecap="round" fill="none" />
+      {/* the little detail: Flamingo's yellow headphones (band over the head, a cup on each side) */}
+      <path d="M10.5 15 C7.5 3 19 -0.5 28 3.5" stroke="#c98a00" strokeWidth="3.6" strokeLinecap="round" fill="none" />
+      <path d="M10.5 15 C7.5 3 19 -0.5 28 3.5" stroke="#ffd35c" strokeWidth="2" strokeLinecap="round" fill="none" />
       <rect x="5.5" y="11" width="9" height="13.5" rx="4.5" fill="#ffd35c" stroke="#2a1d22" strokeWidth="1.3" />
       <rect x="8" y="13.6" width="4" height="8.3" rx="2" fill="#ffad33" />
       <circle cx="16" cy="21.5" r="3" fill="#f37aa2" opacity=".6" />
