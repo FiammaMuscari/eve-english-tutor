@@ -35,14 +35,22 @@ beforeEach(() => {
   blobs.clear();
   vi.stubEnv("FLAMINGO_DATA_DIR", "");
   vi.stubEnv("BLOB_READ_WRITE_TOKEN", "test-token");
+  vi.stubEnv("VERCEL", "1");
 });
 afterEach(() => vi.unstubAllEnvs());
 
 describe("durable progress (Vercel Blob)", () => {
-  it("is used only when a store is connected", () => {
+  it("is used only on Vercel with a store connected", () => {
     expect(usesBlob()).toBe(true);
     vi.stubEnv("BLOB_READ_WRITE_TOKEN", "");
     expect(usesBlob()).toBe(false);
+  });
+
+  it("is never used on your PC, even with the token in .env.local", () => {
+    vi.stubEnv("VERCEL", "");
+    expect(usesBlob()).toBe(false);
+    vi.stubEnv("FLAMINGO_STORAGE", "blob");
+    expect(usesBlob()).toBe(true);
   });
 
   it("saves and reads back the progress", async () => {

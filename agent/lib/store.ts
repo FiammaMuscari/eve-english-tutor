@@ -110,10 +110,16 @@ export function dataDir() {
 
 const dataFile = () => path.join(dataDir(), "flamingo.json");
 
-/** The progress lives in one private Vercel Blob when a store is connected (durable, shared). */
+/**
+ * On Vercel, the progress lives in one private Vercel Blob when a store is connected (durable,
+ * shared by every instance). Locally it stays in .data/ even though `vercel env pull` copies the
+ * Blob token into .env.local, so testing on your PC never touches the real progress
+ * (FLAMINGO_STORAGE=blob opts in).
+ */
 export const BLOB_PATH = "flamingo/progress.json";
 export function usesBlob() {
   if (process.env.FLAMINGO_DATA_DIR) return false;
+  if (!process.env.VERCEL && process.env.FLAMINGO_STORAGE !== "blob") return false;
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN || (process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN));
 }
 
