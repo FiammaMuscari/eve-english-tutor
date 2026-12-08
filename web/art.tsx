@@ -30,9 +30,12 @@ export function FlamingoArt({ className, title, inWater }: ArtProps & { inWater?
       <path d="M80 118 C60 98 58 70 74 52" stroke="#f58fb0" strokeWidth="14" strokeLinecap="round" fill="none" />
       <g className="fl-head">
       <g transform="rotate(-6 84 44)">
-        {/* far headphone cup, behind the head: the headband ends on it */}
-        <ellipse cx="101" cy="26" rx="9" ry="13" transform="rotate(40 101 26)" fill="#e0a400" stroke="#2a1d22" strokeWidth="2.5" />
-        <ellipse cx="102.5" cy="24.5" rx="4.5" ry="7.5" transform="rotate(40 102.5 24.5)" fill="#ffad33" />
+        {/* big headphones: Flamingo loves to listen. Back to front: headband, far cup, head, near cup */}
+        <path d="M66 46 C60 16 92 8 104 30" stroke="#2a1d22" strokeWidth="8" strokeLinecap="round" fill="none" />
+        <path d="M67 40 C64 20 88 12 99 26" stroke="#6b5560" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+        {/* far cup: upright, peeking out behind the head */}
+        <rect x="96" y="26" width="16" height="24" rx="8" fill="#e0a400" stroke="#2a1d22" strokeWidth="2.5" />
+        <rect x="101" y="31" width="7" height="14" rx="3.5" fill="#ffad33" />
         {/* head */}
         <circle cx="84" cy="44" r="21" fill="#f8a1bf" stroke="#c9457a" strokeWidth="3" />
         {/* beak: thick, straight and chunky like the wordmark's F, with a black rounded tip */}
@@ -50,9 +53,7 @@ export function FlamingoArt({ className, title, inWater }: ArtProps & { inWater?
         <path d="M96.5 32.5 l4.5 -3.6 M92.5 31 l1.6 -5 M88 31.6 l-1.4 -4.6" stroke="#2a1d22" strokeWidth="2.2" strokeLinecap="round" />
         </g>
         <ellipse cx="94" cy="56" rx="5.5" ry="3.2" fill="#f2668f" opacity=".55" />
-        {/* big headphones: Flamingo loves to listen */}
-        <path d="M66 46 C60 16 92 8 104 24" stroke="#2a1d22" strokeWidth="8" strokeLinecap="round" fill="none" />
-        <path d="M67 40 C64 20 88 12 99 22" stroke="#6b5560" strokeWidth="2.5" strokeLinecap="round" fill="none" />
+        {/* the near cup, over the head */}
         <rect x="56" y="34" width="22" height="30" rx="11" fill="#ffd35c" stroke="#2a1d22" strokeWidth="2.5" />
         <rect x="61" y="40" width="12" height="18" rx="6" fill="#ffad33" />
         <circle cx="62" cy="40" r="2.2" fill="#fff" opacity=".7" />
