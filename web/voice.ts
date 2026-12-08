@@ -9,6 +9,7 @@
  */
 
 import { sentences } from "./sentences";
+import { Transcript, type RecognitionResult } from "./transcript";
 import { isMobile } from "./device";
 import { meterAudio, meterMic, meterStream, stopMeter } from "./meter";
 import { getSound, type Sound } from "./sound";
@@ -195,14 +196,12 @@ async function transcribe(blob: Blob, language?: "en"): Promise<Heard | null> {
   return heard.text ? heard : null;
 }
 
-type Alternative = { transcript: string; confidence: number };
-type Result = ArrayLike<Alternative> & { isFinal: boolean };
 type SpeechRecognitionLike = {
   lang: string;
   continuous: boolean;
   interimResults: boolean;
   maxAlternatives: number;
-  onresult: (e: { results: ArrayLike<Result> }) => void;
+  onresult: (e: { results: ArrayLike<RecognitionResult> }) => void;
   onerror: (e: { error: string }) => void;
   onend: () => void;
   start(): void;
@@ -214,6 +213,10 @@ export function browserSttAvailable() {
   const w = window as unknown as Record<string, unknown>;
   return Boolean(w.SpeechRecognition ?? w.webkitSpeechRecognition);
 }
+
+/** Firefox (desktop and Android) and some in-app browsers can't turn speech into text. */
+export const NO_RECOGNITION =
+  "Este navegador no reconoce la voz (Firefox no lo permite). Abre Flamingo en Chrome, Edge o Safari; en el chat también puedes tocar «Escribir».";
 
 /** What went wrong with Chrome's recognizer, for the learner (neutral Spanish). */
 export function recognitionMessage(error: string) {
@@ -227,15 +230,14 @@ export function recognitionMessage(error: string) {
 function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (message: string) => void): Promise<Listener> {
   const w = window as unknown as Record<string, (new () => SpeechRecognitionLike) | undefined>;
   const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
-  if (!Ctor) return Promise.reject(new Error("This browser has no speech recognition. Use Chrome or Edge, or switch to Whisper."));
+  if (!Ctor) return Promise.reject(new Error(NO_RECOGNITION));
 
   // The level meter opens the mic a second time. Computers share it; on a phone the recognizer
   // would get no sound at all, so phones go without the meter (hands-free uses the text instead).
   if (!isMobile) void meterMic().catch(() => {});
-  // Chrome stops recognition after a long pause; restart it so slow speakers aren't cut off.
-  let finalText = "";
-  let interim = "";
-  const confidences: number[] = [];
+  // Chrome stops recognition after a long pause (after every phrase on Android); restart it so
+  // slow speakers aren't cut off, and add up the text (transcript.ts).
+  const heard = new Transcript();
   let stopping = false;
   let error: string | null = null;
   let rec: SpeechRecognitionLike;
@@ -251,27 +253,14 @@ function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (me
     rec.interimResults = true;
     rec.maxAlternatives = 1;
     rec.onresult = (e) => {
-      let fin = "";
-      interim = "";
-      const conf: number[] = [];
-      for (const r of Array.from(e.results)) {
-        if (r.isFinal) {
-          fin += r[0].transcript + " ";
-          if (r[0].confidence > 0) conf.push(r[0].confidence);
-        } else interim += r[0].transcript;
-      }
-      (rec as unknown as { _conf: number[] })._conf = conf;
-      onInterim((finalText + fin + interim).trim());
-      // Keep finals from this recognizer instance; they're merged on restart/stop.
-      (rec as unknown as { _final: string })._final = fin;
+      heard.result(e.results);
+      onInterim(heard.text);
     };
     rec.onerror = (e) => {
       if (e.error !== "no-speech" && e.error !== "aborted") error = e.error;
     };
     rec.onend = () => {
-      finalText += ((rec as unknown as { _final?: string })._final ?? "") + (stopping ? interim : "");
-      confidences.push(...((rec as unknown as { _conf?: number[] })._conf ?? []));
-      interim = "";
+      heard.end();
       if (stopping) resolveEnded();
       else if (error) {
         resolveEnded();
@@ -292,12 +281,12 @@ function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (me
       stopping = true;
       stopMeter();
       rec.stop();
-      await ended;
-      if (error) throw new Error(recognitionMessage(error));
-      const text = finalText.replace(/\s+/g, " ").trim();
+      // Android sometimes never fires onend after stop(): don't wait forever for it.
+      await Promise.race([ended, sleep(1500)]);
+      const text = heard.text;
+      if (error && !text) throw new Error(recognitionMessage(error));
       if (!text) return null;
-      const clarity = confidences.length ? confidences.reduce((a, c) => a + c, 0) / confidences.length : undefined;
-      return { text, clarity };
+      return { text, clarity: heard.clarity };
     },
   });
 }
@@ -306,6 +295,11 @@ function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (me
 
 let current: HTMLAudioElement | null = null;
 let lastCancel = 0;
+
+/** The device's text-to-speech, or null in browsers without one (some in-app browsers). */
+function deviceVoice(): SpeechSynthesis | null {
+  return typeof speechSynthesis === "undefined" ? null : speechSynthesis;
+}
 
 export function stopSpeaking() {
   speechGen++; // a reply still being synthesized won't start playing
@@ -316,8 +310,9 @@ export function stopSpeaking() {
   stopMeter();
   // Cancel only when something is queued: on Android, cancel() right before speak() can swallow
   // the new line, and Flamingo goes silent.
-  if (speechSynthesis.speaking || speechSynthesis.pending) {
-    speechSynthesis.cancel();
+  const synth = deviceVoice();
+  if (synth && (synth.speaking || synth.pending)) {
+    synth.cancel();
     lastCancel = performance.now();
   }
 }
@@ -359,14 +354,16 @@ export async function speak(text: string, useServer: boolean, onStart?: (metered
 const chosenVoice = new Map<string, SpeechSynthesisVoice | null>();
 async function englishVoice(accent: "us" | "gb"): Promise<SpeechSynthesisVoice | null> {
   if (chosenVoice.has(accent)) return chosenVoice.get(accent)!;
-  let voices = speechSynthesis.getVoices();
+  const synth = deviceVoice();
+  if (!synth) return null;
+  let voices = synth.getVoices();
   if (!voices.length) {
     await new Promise<void>((resolve) => {
       const done = () => resolve();
-      speechSynthesis.addEventListener("voiceschanged", done, { once: true });
+      synth.addEventListener("voiceschanged", done, { once: true });
       setTimeout(done, 1500);
     });
-    voices = speechSynthesis.getVoices();
+    voices = synth.getVoices();
   }
   const english = voices.filter((v) => /^en[-_]/i.test(v.lang) || v.lang === "en");
   if (!english.length) return null;
@@ -514,7 +511,9 @@ async function speakNow(clean: string, useServer: boolean, gen: number, onStart?
     }
   }
 
-  // 2. The device's own voice.
+  // 2. The device's own voice (some in-app browsers have none: then Flamingo stays silent).
+  const synth = deviceVoice();
+  if (!synth || typeof SpeechSynthesisUtterance === "undefined") return;
   const voice = await englishVoice(sound.voice.startsWith("b") ? "gb" : "us");
   const sinceCancel = performance.now() - lastCancel;
   if (sinceCancel < 200) await sleep(200 - sinceCancel); // let a cancel() settle (Android)
@@ -536,6 +535,6 @@ async function speakNow(clean: string, useServer: boolean, gen: number, onStart?
     };
     u.onend = done;
     u.onerror = done;
-    speechSynthesis.speak(u);
+    synth.speak(u);
   });
 }

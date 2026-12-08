@@ -8,9 +8,13 @@ let source: AudioNode | null = null;
 let micStream: MediaStream | null = null;
 const buffer = new Uint8Array(1024);
 
-export function audioContext() {
+/** The shared AudioContext, or null where there's no Web Audio (older iPhones call it webkitAudioContext). */
+export function audioContext(): AudioContext | null {
   if (!ctx) {
-    ctx = new AudioContext();
+    const w = window as unknown as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };
+    const Ctor = w.AudioContext ?? w.webkitAudioContext;
+    if (!Ctor) return null;
+    ctx = new Ctor();
     analyser = ctx.createAnalyser();
     analyser.fftSize = 1024;
     analyser.smoothingTimeConstant = 0.6;
@@ -28,7 +32,7 @@ function attach(node: AudioNode) {
 /** Meter a microphone stream (not played back). */
 export function meterStream(stream: MediaStream) {
   const c = audioContext();
-  attach(c.createMediaStreamSource(stream));
+  if (c) attach(c.createMediaStreamSource(stream));
 }
 
 /** Meter the microphone without recording (for the browser speech engine). */
@@ -40,6 +44,10 @@ export async function meterMic() {
 /** Meter and play an <audio> element (Flamingo's voice) at a volume from 0 to 1. */
 export function meterAudio(audio: HTMLAudioElement, volume = 1) {
   const c = audioContext();
+  if (!c) {
+    audio.volume = volume; // no Web Audio: play it directly, without the meter
+    return;
+  }
   const node = c.createMediaElementSource(audio);
   // Volume through a gain node: once routed into Web Audio, the element's own volume can be
   // ignored. The meter reads before the gain, so the orb moves even when the voice is quiet.

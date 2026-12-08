@@ -48,7 +48,7 @@ export const analysisSchema = z.object({
 
 export type Analysis = z.infer<typeof analysisSchema>;
 
-const SYSTEM = `You analyze one exchange between an English learner (native Spanish speaker from Argentina) and their tutor.
+const SYSTEM = `You analyze one exchange between an English learner (native Spanish speaker from Latin America) and their tutor.
 The learner's text comes from speech recognition: ignore punctuation, capitalization and filler words.
 
 mistakes: the learner's real ENGLISH mistakes only (grammar, verb tense, word choice, prepositions, articles,

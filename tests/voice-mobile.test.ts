@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { isMobile } from "../web/device";
 import { recognitionMessage } from "../web/voice";
+import { Transcript, type RecognitionResult } from "../web/transcript";
 
 describe("speech recognition errors", () => {
   it("explains a blocked mic", () => {
@@ -21,5 +22,45 @@ describe("speech recognition errors", () => {
 describe("device", () => {
   it("is not a phone under Node (tests and CI)", () => {
     expect(isMobile).toBe(false);
+  });
+});
+
+const res = (transcript: string, isFinal: boolean, confidence = 0.9): RecognitionResult =>
+  Object.assign([{ transcript, confidence }], { isFinal });
+
+describe("what the recognizer heard", () => {
+  it("keeps a phrase Android never marked final", () => {
+    const t = new Transcript();
+    t.result([res("the weather", false)]);
+    t.result([res("the weather is nice", false)]);
+    t.end(); // Android ends the recognizer: no final result
+    expect(t.text).toBe("the weather is nice");
+  });
+
+  it("adds up phrases across restarts", () => {
+    const t = new Transcript();
+    t.result([res("I like", false)]);
+    t.result([res("I like coffee", true, 0.8)]);
+    t.end();
+    t.result([res("in the morning", false)]);
+    expect(t.text).toBe("I like coffee in the morning");
+    t.end();
+    expect(t.text).toBe("I like coffee in the morning");
+    expect(t.clarity).toBeCloseTo(0.8);
+  });
+
+  it("doesn't count a phrase twice when it turns final", () => {
+    const t = new Transcript();
+    t.result([res("good morning", false)]);
+    t.result([res("good morning", true)]);
+    t.end();
+    expect(t.text).toBe("good morning");
+  });
+
+  it("is empty when nothing was said", () => {
+    const t = new Transcript();
+    t.end();
+    expect(t.text).toBe("");
+    expect(t.clarity).toBeUndefined();
   });
 });

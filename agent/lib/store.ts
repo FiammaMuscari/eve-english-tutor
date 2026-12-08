@@ -102,34 +102,88 @@ const empty = (): FlamingoData => ({
 
 export function dataDir() {
   if (process.env.FLAMINGO_DATA_DIR) return process.env.FLAMINGO_DATA_DIR;
-  // Vercel's file system is read-only except /tmp, which is wiped when an instance restarts.
-  // Good enough for a demo; a real deployment needs a durable store.
+  // Without a Blob store, Vercel can only write to /tmp: each server instance has its own and
+  // wipes it on restart, so the dashboard may not see what the chat saved. Connect a Blob store.
   if (process.env.VERCEL) return "/tmp/flamingo";
   return path.resolve(process.cwd(), ".data");
 }
 
 const dataFile = () => path.join(dataDir(), "flamingo.json");
 
+/** The progress lives in one private Vercel Blob when a store is connected (durable, shared). */
+export const BLOB_PATH = "flamingo/progress.json";
+export function usesBlob() {
+  if (process.env.FLAMINGO_DATA_DIR) return false;
+  return Boolean(process.env.BLOB_READ_WRITE_TOKEN || (process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN));
+}
+
+type Stored = { data: FlamingoData; etag?: string };
+
+async function readStored(): Promise<Stored> {
+  if (!usesBlob()) {
+    try {
+      return { data: { ...empty(), ...JSON.parse(await readFile(dataFile(), "utf8")) } };
+    } catch {
+      return { data: empty() };
+    }
+  }
+  const { get } = await import("@vercel/blob");
+  const found = await get(BLOB_PATH, { access: "private", useCache: false });
+  if (!found || found.statusCode !== 200) return { data: empty() };
+  const text = await new Response(found.stream).text();
+  return { data: { ...empty(), ...JSON.parse(text) }, etag: found.blob.etag };
+}
+
+/** Writes only if nobody else wrote since we read (ETag); false means "read again and retry". */
+async function writeStored(data: FlamingoData, etag?: string): Promise<boolean> {
+  if (!usesBlob()) {
+    await mkdir(dataDir(), { recursive: true });
+    const tmp = `${dataFile()}.${randomUUID()}.tmp`;
+    await writeFile(tmp, JSON.stringify(data, null, 2));
+    await rename(tmp, dataFile());
+    return true;
+  }
+  const { put, BlobPreconditionFailedError } = await import("@vercel/blob");
+  try {
+    await put(BLOB_PATH, JSON.stringify(data), {
+      access: "private",
+      contentType: "application/json",
+      addRandomSuffix: false,
+      cacheControlMaxAge: 60,
+      ...(etag ? { ifMatch: etag } : { allowOverwrite: false }),
+    });
+    return true;
+  } catch (err) {
+    // Another server instance wrote first (changed ETag, or created the file first).
+    if (err instanceof BlobPreconditionFailedError || /already exists/i.test(String(err))) return false;
+    throw err;
+  }
+}
+
 export async function readData(): Promise<FlamingoData> {
   try {
-    return { ...empty(), ...JSON.parse(await readFile(dataFile(), "utf8")) };
-  } catch {
+    return (await readStored()).data;
+  } catch (err) {
+    console.warn("[flamingo] couldn't read progress", err);
     return empty();
   }
 }
 
 let queue: Promise<unknown> = Promise.resolve();
 
-/** Serializes writes so concurrent tool calls never overwrite each other. */
+/**
+ * Serializes writes in this instance, and retries when another instance changed the data in
+ * between (Blob ETags), so concurrent turns never overwrite each other.
+ */
 export function updateData<T>(fn: (data: FlamingoData) => T): Promise<T> {
   const run = queue.then(async () => {
-    const data = await readData();
-    const result = fn(data);
-    await mkdir(dataDir(), { recursive: true });
-    const tmp = `${dataFile()}.${randomUUID()}.tmp`;
-    await writeFile(tmp, JSON.stringify(data, null, 2));
-    await rename(tmp, dataFile());
-    return result;
+    for (let attempt = 1; ; attempt++) {
+      const { data, etag } = await readStored();
+      const result = fn(data);
+      if (await writeStored(data, etag)) return result;
+      if (attempt >= 6) throw new Error("Progress changed too often in a row; not saved.");
+      await new Promise((r) => setTimeout(r, 50 * attempt + Math.random() * 100));
+    }
   });
   queue = run.catch(() => undefined);
   return run;

@@ -5,6 +5,7 @@ import { ChatIcon, MicIcon, RestartIcon, SkipIcon, SlidersIcon, SpeakerIcon, Sto
 import { audioContext, level } from "./meter";
 import {
   browserSttAvailable,
+  NO_RECOGNITION,
   getVoiceStatus,
   speak,
   startListening,
@@ -697,6 +698,11 @@ export function Talk({ active = true }: { active?: boolean }) {
     audioContext();
     if (!listening) {
       if (starting.current) return;
+      // No Whisper here and no speech recognition in this browser (Firefox): say so, don't record.
+      if (!voice.stt && !browserSttAvailable()) {
+        setError(NO_RECOGNITION);
+        return;
+      }
       starting.current = true;
       stopSpeaking();
       setSpeaking(false);

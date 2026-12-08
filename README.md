@@ -1,104 +1,240 @@
-# Flamingo — a free, voice-first English tutor built with eve
+<p align="center">
+  <img src="public/icon-512.png" alt="Flamingo's toucan" width="120" />
+</p>
 
-Talk to Flamingo out loud, like chatting with a friend. It opens every conversation with
-something new, keeps the chat moving, gently corrects you, colors every word you say by how
-clearly you pronounced it, and teaches the English people really speak today (connected
-speech, current slang, idioms). Get stuck and say it in Spanish: it shows you how a native
-speaker would say it.
+<h1 align="center">Flamingo</h1>
 
-No time limits, no ads, no subscription. Everything can run **locally and for free**: the
-brain, the ears and the voice.
+<p align="center">
+  <b>A free, voice-first English tutor for Spanish speakers, built with <a href="https://eve.dev">eve</a>.</b><br/>
+  Talk out loud, get gently corrected, see how clearly you said every word, and watch your real English level grow.
+</p>
+
+<p align="center">
+  <a href="https://eve-english-tutor.vercel.app"><b>▶ Try it</b></a> ·
+  <a href="#how-eve-powers-flamingo">How eve powers it</a> ·
+  <a href="#browsers-and-devices">Browsers and devices</a> ·
+  <a href="#run-it-locally">Run it</a> ·
+  <a href="#tests-and-cicd">Tests and CI/CD</a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/FiammaMuscari/eve-english-tutor/actions/workflows/ci.yml"><img src="https://github.com/FiammaMuscari/eve-english-tutor/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+</p>
+
+---
+
+Talk to Flamingo like you'd chat with a friend. It opens every conversation with something new,
+keeps the chat moving, corrects you kindly, colors every word you say by how clearly it came
+out, and teaches the English people really speak today: connected speech, current slang, idioms.
+Stuck? Say it in Spanish and Flamingo shows you how a native speaker would say it.
+
+No time limits, no ads, no subscription, no credit card. **Everything runs on free tiers**, or
+fully on your own computer.
 
 Built for the [eve Builder Challenge](https://eve.dev/challenge).
+
+## What you get
+
+- **Talk**: tap Flamingo and it greets you first. Your words appear live while you speak, then
+  turn green, amber or red by how clearly they were heard. Tap a word for a how-to-say-it tip in
+  Spanish and to hear it.
+- **Pronunciar**: short, modern phrases at your level, aimed at the sounds you miss. Say one,
+  every word is scored, and you get instant feedback before the next one. Hands-free: the mic
+  opens by itself after Flamingo speaks.
+- **Topics**: free chat, small talk, work, travel, food, or pronunciation practice (each one is an
+  eve skill).
+- **Translation**: a small arrow under any line shows it in neutral Spanish.
+- **Your real English level**: measured from what you say, not from how much you practice
+  ([how](#how-your-english-level-is-measured)), with a confidence and a breakdown.
+- **Progress**: practice level and XP, streak, words to say again, this week's plan, today's
+  challenge, mistakes and new words. It refreshes by itself while you talk.
+- **Sound settings**: five natural voices, speed, volume, and a quick voice test.
+- **Installable app**: add it to your home screen (Android, iPhone, desktop). It opens offline.
 
 ## How eve powers Flamingo
 
 | eve feature | What Flamingo uses it for | Where |
 |---|---|---|
-| Instructions | Tutor persona, correction method, key sounds for Spanish speakers, Spanish→English traps, "you lead the conversation" | `agent/instructions.md` |
-| Dynamic instructions | Every turn: live progress (level, weak spots, hard words, today's challenge, plan), a random opening angle and a random "move" (new topic, slang phrase to repeat, mini story…) so no two sessions feel the same | `agent/instructions/learner-progress.ts` |
-| Hooks | After every turn: records clarity and unclear words, analyzes mistakes, vocabulary and facts about you; remembers openings so they never repeat | `agent/hooks/track-progress.ts` |
-| Memory | Long-term notes about the learner (local disk / Vercel Blob) | `agent/memory/learner.ts` |
-| Tools | Session summaries, challenges, weekly plans, progress | `agent/tools/` |
-| Subagents | `planner` (weekly plan + daily challenge), `pronunciation` (drills built on your hard words), `corrector` (session review) | `agent/subagents/` |
-| Skills | Practice scenes: pronunciation, small talk, work, job interview, travel, restaurant, shopping, health, making friends. The picked topic's scene also goes straight into the live notes, so the opening needs no extra model call | `agent/skills/`, `agent/lib/scenes.ts` |
-| Schedules | Daily challenge at 8:00, new weekly plan on Sundays at 20:00 | `agent/schedules/` |
-| Channels | Custom `flamingo` channel: dashboard API, phrases, pronunciation tips, translation, speech scores and the voice proxy | `agent/channels/flamingo.ts` |
-| React client | The web app talks to the agent through `useEveAgent` (`eve/react`), served by `eveVite()` | `web/`, `vite.config.ts` |
+| Instructions | Tutor persona, correction method, key sounds for Spanish speakers, Spanish→English traps, "you lead the conversation" | [`agent/instructions.md`](agent/instructions.md) |
+| Dynamic instructions | Before every turn: your measured level (and how to speak at it), weak spots, hard words, today's challenge and plan, a random opening angle and a random "move", plus the chosen topic's scene, so the opening needs no extra model call | [`agent/instructions/learner-progress.ts`](agent/instructions/learner-progress.ts) |
+| Hooks | After every turn, without relying on the model to call tools: records clarity and unclear words, analyzes mistakes, new vocabulary and facts about you, and **measures your English level** | [`agent/hooks/track-progress.ts`](agent/hooks/track-progress.ts) |
+| Skills | Practice scenes: pronunciation, small talk, work, job interview, travel, restaurant, shopping, health, making friends | [`agent/skills/`](agent/skills), [`agent/lib/scenes.ts`](agent/lib/scenes.ts) |
+| Subagents | `planner` (weekly plan and daily challenge), `pronunciation` (drills built on your hard words), `corrector` (session review) | [`agent/subagents/`](agent/subagents) |
+| Tools | Session summaries, challenges, weekly plans, progress | [`agent/tools/`](agent/tools) |
+| Memory | Long-term notes about the learner | [`agent/memory/learner.ts`](agent/memory/learner.ts) |
+| Schedules | Daily challenge at 8:00, new weekly plan on Sundays at 20:00 | [`agent/schedules/`](agent/schedules) |
+| Channels | A custom `flamingo` channel in the same server: progress API, phrases, tips, translation, speech scores, and the **Kokoro voice streamed sentence by sentence** | [`agent/channels/flamingo.ts`](agent/channels/flamingo.ts) |
+| Sessions and streaming | Durable conversations streamed to the app, with retries when the free model is busy | eve runtime |
+| React client | The app talks to the agent with `useEveAgent` (`eve/react`), served by `eveVite()` | [`web/`](web), [`vite.config.ts`](vite.config.ts) |
+| Evals | Real conversations for every topic, checked on every nightly run | [`evals/`](evals) |
+| Deploy | `eve deploy` to Vercel, by hand or from CI | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
 
-## What you get
+```mermaid
+flowchart LR
+  subgraph Phone or browser
+    A[React app<br/>useEveAgent] -->|your words| B
+    M[Mic: Chrome / Safari<br/>speech recognition] --> A
+    A -->|play| V[Kokoro voice]
+  end
+  subgraph Vercel: one eve server
+    B[eve session] --> I[Instructions +<br/>live notes: level, topic, mistakes]
+    I --> G[Gemini free tier<br/>busy? next free model]
+    B --> H[Hook after each turn:<br/>mistakes, words, level]
+    H --> S[(Progress<br/>Vercel Blob)]
+    C[flamingo channel] --> S
+    C --> K[Kokoro TTS<br/>streamed clips]
+  end
+  A -->|progress, phrases, voice| C
+  K --> V
+```
 
-- **Talk**: tap Flamingo and it greets you first. Your words appear live in gray while you
-  speak, then turn green / amber / red by how clearly Whisper heard each one, with a clarity
-  score. Tap any word for a how-to-say-it tip in Spanish and to hear it.
-- **Pronunciar**: Flamingo serves short, modern phrases at your level (aimed at the sounds
-  you miss), you say them, every word is scored against the phrase, and you get quick
-  feedback before the next one.
-- **Topics**: free chat, small talk, work, travel, food, or pronunciation practice.
-- **▸ Translation**: a small arrow under any line expands it in neutral Spanish.
-- **Progress**: level and XP, streak, words to say again, this week's plan, today's
-  challenge, mistakes and new words.
+## How your English level is measured
+
+The level (A1–C1) comes from **what you say in English**: your last 40 sentences, never from how
+many turns or XP you have (that's the separate practice level). Spanish sentences and
+pronunciation drills don't count. Five signals, each mapped to a CEFR band:
+
+| Signal | What it looks at | Weight |
+|---|---|---|
+| Sentence length | Words per turn | 25% |
+| Vocabulary variety | Moving-average type/token ratio (MATTR) | 20% |
+| Connectors | because, although, which, when… per turn | 20% |
+| Verb tenses | How many different tenses you use | 10% |
+| Accuracy | Mistakes per 100 words (from the analysis hook) | 25% |
+
+Once there are at least three, the model's own per-turn judgments (median) count for half.
+There's no estimate before 4 sentences and about 40 words. Confidence is *baja* under 10
+sentences, *media* under 25, and *alta* from 25. The dashboard shows each signal and its band.
+Code and tests: [`agent/lib/proficiency.ts`](agent/lib/proficiency.ts),
+[`tests/proficiency.test.ts`](tests/proficiency.test.ts).
 
 ## 100% free stack
 
-| | Local | Deployed |
+| | Deployed (the link) | On your computer |
 |---|---|---|
-| Brain | Gemini free tier (`gemini-3.5-flash-lite`, falls back to other free Gemini models when busy), or Ollama `qwen3:8b` on your GPU | Gemini free tier |
-| Speech → text | Whisper `large-v3-turbo` (GPU if available, else CPU) + Chrome/Edge live preview | Browser Web Speech API |
-| Text → speech | Kokoro (`kokoro-onnx`) on the voice server | The same Kokoro voice, generated inside the app's Vercel function (`kokoro-js`, full-precision model, one sentence at a time); the device voice only if it doesn't answer in time |
-| App | Installable PWA (works offline for the app shell) | Same |
+| Brain | Gemini free tier (`gemini-3.5-flash-lite`; when a model is busy it moves to the next free Gemini model and skips busy ones for a minute) | Gemini, or Ollama `qwen3:8b` on your GPU |
+| Speech → text | The browser's speech recognition (Chrome, Edge, Safari) | Whisper `large-v3-turbo`, which also scores each word |
+| Text → speech | Kokoro, generated inside the app's Vercel function (`kokoro-js`) and streamed sentence by sentence; the device voice only as a fallback | Kokoro on the local voice server |
+| Progress | A private Vercel Blob store (free on Hobby), with safe concurrent writes | A JSON file in `.data/` |
+| App | Installable PWA | Same |
 
-`FLAMINGO_MODEL_PROVIDER` picks the brain (`gemini`, `ollama` or `gateway`); see [.env.example](.env.example).
-The Vercel AI Gateway (eve's built-in path) also works, but Vercel only unlocks its free credit
-once the account has a credit card on file. eve's default `web_search` tool is turned off: Google's
-search grounding isn't part of the Gemini free tier, and a tutor doesn't need the web.
+`FLAMINGO_MODEL_PROVIDER` picks the brain (`gemini`, `ollama` or `gateway`); see
+[`.env.example`](.env.example). eve's default `web_search` tool is off: Google's search grounding
+isn't part of the Gemini free tier, and a tutor doesn't need the web.
 
-## Run it (Windows)
+## Browsers and devices
 
-Requirements: Node.js 24+, Python 3.11+, [Ollama](https://ollama.com), an NVIDIA GPU with
-8 GB is best (or use Gemini instead of Ollama).
+Every change is tested in these browsers and screens before it ships (see [Tests](#tests-and-cicd)):
+
+| | Opens and works | Talks with its voice | Hears you |
+|---|---|---|---|
+| Chrome / Edge (Windows, Mac, Linux) | ✅ | ✅ | ✅ |
+| Chrome on Android (Pixel 7) | ✅ | ✅ | ✅ |
+| Safari on Mac | ✅ | ✅ | ✅ |
+| Safari on iPhone (15, SE) and iPad | ✅ | ✅ | ✅ (iOS 14.5+) |
+| Firefox (desktop) | ✅ | ✅ | ❌ Firefox has no speech recognition: the app says so and you can type in the chat |
+
+Phones and tablets are tested with Playwright's device emulation (screen size, touch, user agent)
+on the real engines: Chromium for Android, WebKit (Safari's engine) for iPhone and iPad.
+The voice is tested with a fake microphone that behaves like Android Chrome (words shown but
+never marked "final") and like desktop Chrome and Safari (marked final), so the "I didn't catch
+that" bug can't come back.
+
+## Run it locally
+
+Requirements: Node.js 26, Python 3.11+ for the voice server, and either a free
+[Gemini API key](https://aistudio.google.com/apikey) or [Ollama](https://ollama.com) with an
+8 GB NVIDIA GPU.
 
 ```powershell
-ollama pull qwen3:8b
 npm install
-copy .env.example .env.local
+copy .env.example .env.local   # add GOOGLE_GENERATIVE_AI_API_KEY, or use Ollama
 powershell -ExecutionPolicy Bypass -File scripts\start.ps1
 ```
 
-`start.ps1` opens Ollama and the voice server in their own windows, then the app at
-http://localhost:5173. Use Chrome or Edge and allow the microphone. Press the mic (or hold
-<kbd>Space</kbd>) to talk. The first start downloads the voice models (~800 MB, plus ~1 GB of
-CUDA libraries on NVIDIA machines).
+`start.ps1` opens Ollama and the voice server (Whisper + Kokoro) in their own windows, then the
+app at http://localhost:5173. Allow the microphone, then press the mic (or hold
+<kbd>Space</kbd>) to talk. The first start downloads the voice models (~800 MB).
+
+Just the app and the agent, without the local voice server: `npm run dev`. The voice then comes
+from Kokoro inside the agent, and your speech from the browser.
+
+## Deploy
+
+```powershell
+npx eve deploy --non-interactive --yes
+```
+
+On the Vercel project:
+
+1. Add `GOOGLE_GENERATIVE_AI_API_KEY` to its environment variables.
+2. Connect a **private Blob store** so progress is durable and shared between server instances
+   (without it, progress lives in each instance's `/tmp` and gets lost):
+   ```powershell
+   npx vercel blob create-store flamingo-progress --access private --region iad1 --yes
+   ```
+   Then deploy again.
 
 ## Tests and CI/CD
 
 ```powershell
-npm test            # unit and regression tests (Vitest, no model needed, < 1 s)
-npm run check       # typecheck + tests + production build
-npm run eval        # eve evals: real conversations against the model (needs a running brain)
+npm test                 # unit and regression tests (Vitest, no model needed, < 1 s)
+npm run test:browsers    # the app in Chrome, Firefox, Safari, Android, iPhone and iPad (Playwright)
+npm run test:live        # the same, plus real-server checks, against the deployed site
+npm run check            # typecheck + unit tests + production build
+npm run eval             # eve evals: real conversations against the model
 ```
 
-- **Unit tests** (`tests/`) pin the deterministic logic: hidden-note parsing, practice scoring and
-  the 70% pass rule, echo detection, the ¿/¡ fixer, streaks, levels, pronunciation stats, phrase
-  picking, sound tips, model selection and the free-tier fallback chain.
-- **Evals** (`evals/`) replay what each start-screen topic does and check Flamingo's replies
-  (English only, leads with a question, on topic, never echoes the app's notes).
-- **CI** ([.github/workflows/ci.yml](.github/workflows/ci.yml)): every push and pull request runs the
-  typecheck, the tests and both builds. Pushes to `main`, a nightly run and manual runs also run
-  the evals against Gemini; add the `GOOGLE_GENERATIVE_AI_API_KEY` repository secret for that job.
-- **CD**: connect the GitHub repository to the Vercel project (Vercel → Project → Settings → Git).
-  Every pull request then gets a preview deployment and `main` deploys to production. Add
-  `GOOGLE_GENERATIVE_AI_API_KEY` to the Vercel project's environment variables.
+- **Unit tests** ([`tests/`](tests)): hidden-note parsing, practice scoring and the 70% pass rule,
+  echo detection, the ¿/¡ fixer, streaks, the English level estimator, durable progress with
+  concurrent writers, the speech transcript across recognizer restarts, the voice's WAV frames,
+  sentence splitting, model selection and the busy-model fallback chain.
+- **Browser tests** ([`e2e/`](e2e)): start screen, topics, sound settings, consistent buttons on
+  every screen, nothing overflowing on small phones, pronunciation practice with a fake mic,
+  the "no speech recognition" message, the dashboard and its level breakdown, auto refresh, and
+  the PWA manifest and icons. The server API is mocked, so they need no key.
+- **Live checks** ([`e2e/live.spec.ts`](e2e/live.spec.ts)): the deployed server's health, voice
+  status and progress, and a real Kokoro clip.
+- **Evals** ([`evals/`](evals)): replay each topic's opening and check Flamingo's replies (English
+  only, leads with a question, on topic, never echoes the app's notes).
+
+The pipeline ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
+
+```mermaid
+flowchart LR
+  P[push / pull request] --> C[typecheck, unit tests,<br/>web + agent builds]
+  P --> B[browser tests<br/>Chrome+Android · Firefox · Safari+iPhone+iPad]
+  C --> D{main?}
+  B --> D
+  D -->|yes| E[eve deploy to Vercel]
+  E --> L[live checks in every browser]
+  N[every night] --> L
+  N --> V[eve evals with the real model]
+```
+
+Repository secrets it uses (each step skips with a warning while its secret is missing):
+
+| Secret | For |
+|---|---|
+| `VERCEL_TOKEN` | Deploying from CI ([create one](https://vercel.com/account/tokens)). Optional variable `VERCEL_TEAM` if the project is in a team. |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | The nightly evals |
 
 ## Project layout
 
 ```
-agent/         the eve agent (instructions, tools, hooks, memory, subagents, skills, schedules, channels)
-web/           React app: Talk (voice chat + pronunciation practice) and Progress
-voice-server/  local Whisper + Kokoro server (OpenAI-compatible audio API)
-scripts/       start scripts
-docs/          plan and roadmap
+agent/         the eve agent: instructions, hooks, tools, memory, subagents, skills, schedules, channels
+web/           React app: Talk (voice chat + pronunciation practice), Progress, sound settings
+e2e/           browser tests (Playwright) and live checks
 tests/         unit and regression tests (Vitest)
 evals/         eve evals (real conversations)
+voice-server/  local Whisper + Kokoro server (OpenAI-compatible audio API)
 public/        PWA manifest, service worker and icons
+scripts/       start scripts and the live test runner
+docs/          plan and prompts
 ```
+
+## Privacy
+
+Your progress lives only in your own storage: a private Blob store on your Vercel project, or a
+file on your computer. Conversations go to the model provider you choose (Gemini, or Ollama on
+your machine). No analytics, no ads.

@@ -17,12 +17,15 @@
     "typecheck": "tsc && tsc -p web",
     "test": "vitest run",
     "test:watch": "vitest",
+    "test:browsers": "playwright test",
+    "test:live": "node scripts/test-live.mjs",
     "check": "npm run typecheck && npm test && npm run build"
   },
   "dependencies": {
     "@ai-sdk/google": "^4.0.133",
     "@ai-sdk/openai-compatible": "^3.0.100",
     "@huggingface/transformers": "^3.8.1",
+    "@vercel/blob": "^2.9.0",
     "@vercel/connect": "2.9.2",
     "@vitejs/plugin-react": "^6.3.1",
     "ai": "^7.0.172",
@@ -34,6 +37,7 @@
     "zod": "4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "26.x",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

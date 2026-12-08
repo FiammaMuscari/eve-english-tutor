@@ -15,6 +15,8 @@
   --amber: #b7791f; --amber-soft: #fff1c9;
   --lilac: #6b4fc9; --lilac-soft: #ede6ff;
   --ok-green: #2f9e6a;
+  --accent-rgb: 224, 69, 123;
+  color-scheme: light dark;
   font-family: "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--ink);
   background: var(--bg);
@@ -35,12 +37,14 @@
     --amber: #ffd35c; --amber-soft: #362a10;
     --lilac: #b7a3ff; --lilac-soft: #261f3d;
     --ok-green: #5fd39a;
+    --accent-rgb: 244, 114, 160;
   }
 }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-button { font: inherit; cursor: pointer; color: inherit; }
+/* Same look on every phone: no native button styling (iOS, Samsung Internet's forced dark mode). */
+button { font: inherit; cursor: pointer; color: inherit; -webkit-appearance: none; appearance: none; }
 button:disabled { opacity: 0.45; cursor: default; }
 
 .app {
@@ -268,12 +272,19 @@ form.sheet { display: flex; gap: 8px; align-items: center; }
 .seg { display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
 .seg button { flex: 1; border: 0; border-radius: 9px; padding: 7px 6px; background: none; color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
-.try-voice { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 99px; padding: 7px 14px; background: var(--bg); color: var(--ink); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.try-voice { align-self: flex-start; }
 .try-voice:disabled { opacity: 0.5; cursor: default; }
 .try-voice svg, .start-settings svg { width: 16px; height: 16px; }
-.start-settings { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 99px; padding: 7px 14px; background: var(--panel); color: var(--muted); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
-.start-settings.on { color: var(--ink); border-color: var(--accent); }
-.start-settings.install { background: var(--accent); border-color: var(--accent); color: #fff; margin-top: -6px; }
+.start-settings, .try-voice {
+  /* A light, see-through tint of the accent with a border of the same color, nothing else:
+     plain rgba over whatever is behind, so it looks the same on every screen. */
+  display: inline-flex; align-items: center; gap: 6px; border-radius: 99px; padding: 7px 14px;
+  background: rgba(var(--accent-rgb), 0.1); border: 1px solid rgba(var(--accent-rgb), 0.42);
+  color: var(--accent); font: inherit; font-size: 13px; font-weight: 800; cursor: pointer;
+  box-shadow: none; text-shadow: none;
+}
+.start-settings.on { background: rgba(var(--accent-rgb), 0.18); border-color: rgba(var(--accent-rgb), 0.7); }
+.start-settings.install { margin-top: -6px; }
 .stage.start .sheet.settings { max-width: 420px; }
 
 mark.unclear { background: none; color: inherit; text-decoration: underline wavy var(--gold) 2px; text-underline-offset: 5px; }
