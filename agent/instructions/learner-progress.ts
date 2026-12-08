@@ -1,4 +1,5 @@
 import { defineDynamic, defineInstructions } from "eve/instructions";
+import { isStart } from "../lib/markers";
 import { pickPhrase } from "../lib/phrases";
 import { progressSummary, readData } from "../lib/store";
 
@@ -23,7 +24,6 @@ const ANGLES = [
   "a playful would-you-rather question",
   "a this-or-that question (two quick options)",
   "a tiny story about your morning as a flamingo in the lagoon, then a question",
-  "a word of the day: say it, what it means in a few words, and ask a question that uses it",
   "a guessing game: describe something in one sentence and ask them to guess",
   "a question about food they love or hate",
   "a question about music, a series or a movie",
@@ -37,7 +37,8 @@ const ANGLES = [
   "a question about what they'd do with a free afternoon",
   "a quick 'finish my sentence' game",
 ];
-const FIRST_WORDS = ["So,", "Okay,", "Quick question:", "Guess what?", "Here's a fun one:", "Tell me,", "Imagine this:", "Ready?", "Good to see you!", "Alright,", "Fun one today:", "Let's play:"];
+// No question marks here: the opening must hold exactly one question, the one at the end.
+const FIRST_WORDS = ["So,", "Okay,", "Quick question:", "Here's a fun one:", "Tell me,", "Imagine this:", "Picture this:", "Good to see you!", "Alright,", "Fun one today:", "Let's play:"];
 const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]!;
 
 /**
@@ -46,11 +47,46 @@ const pick = <T,>(list: T[]) => list[Math.floor(Math.random() * list.length)]!;
  */
 export default defineDynamic(async (ctx) => {
   if (!ctx.turn) return null;
-  const p = await ctx.memo(`progress:${ctx.turn.id}`, async () => progressSummary(await readData()));
+  // This runs before every model call of a turn. Everything (the data read AND the random picks)
+  // is memoized per turn, so the prompt stays identical across the turn's calls: steady
+  // instructions, and Ollama can reuse its prompt cache instead of reprocessing it each time.
+  // What kind of turn this is decides which notes the model sees: a small model mixes in whatever
+  // it's shown, so an opening gets only the opening notes (no drills, hard words or corrections).
+  const said = ctx.turn.input.map((part) => (part.kind === "text" ? part.text : "")).join(" ").trim();
+  const kind: TurnKind = isStart(said) ? "opening" : /target "/.test(said) ? "practice" : "chat";
+  const content = await ctx.memo(`learner-progress:${ctx.turn.id}`, async () => buildContent(kind));
+  return defineInstructions({ content });
+});
 
+type TurnKind = "opening" | "practice" | "chat";
+
+async function buildContent(kind: TurnKind) {
+  const p = progressSummary(await readData());
   const lines: string[] = ["# Learner progress (live data, for you only)"];
   lines.push(`- Level ${p.level} (${p.cefr}). Speak at this level: ${STYLE[p.cefr]}`);
   if (p.profile.length) lines.push(`- What you know about the learner: ${p.profile.join(" ")}`);
+
+  if (kind === "opening") {
+    lines.push(
+      `- THIS TURN IS AN OPENING. Do exactly one thing: ${pick(ANGLES)}. Begin with "${pick(FIRST_WORDS)}". ` +
+        "One or two short sentences ending with ONE easy question. No tips, no Say:, nothing to repeat, " +
+        "no word lessons, and don't use their name. " +
+        "A topic scene overrides the angle, but keep the first words fresh.",
+    );
+    if (p.recentGreetings.length)
+      lines.push(
+        `- Openings you already used (never repeat their words or structure):\n${p.recentGreetings
+          .slice(-5)
+          .map((g) => `  - ${g.slice(0, 90)}`)
+          .join("\n")}`,
+      );
+    return lines.join("\n");
+  }
+  if (kind === "practice") {
+    lines.push("- THIS TURN IS A PRACTICE ATTEMPT: give feedback on the target phrase only, as the pronunciation rules say.");
+    return lines.join("\n");
+  }
+
   if (p.totals.sessions === 0 && p.totals.mistakes === 0) {
     lines.push("- This is a new learner. Be extra welcoming and find out their level and interests.");
   } else {
@@ -72,7 +108,7 @@ export default defineDynamic(async (ctx) => {
       `- Words they find hard to pronounce: ${p.hardWords
         .slice(0, 6)
         .map((w) => w.word)
-        .join(", ")}. Once in a while (never in the opening, and not every turn), slip one into the conversation.`,
+        .join(", ")}. Once in a while (not every turn), use one naturally in your own sentence; never as a drill out of nowhere.`,
     );
   if (p.todaysChallenge)
     lines.push(
@@ -102,16 +138,5 @@ export default defineDynamic(async (ctx) => {
   lines.push(
     `- Your move this turn (unless they asked something you must answer first): ${moves[Math.floor(Math.random() * moves.length)]}.`,
   );
-  lines.push(
-    `- Opening angle (only if this turn is an opening, [start] or [start: topic]): ${pick(ANGLES)}. ` +
-      `Begin with "${pick(FIRST_WORDS)}". A topic scene overrides the angle, but keep the first words fresh.`,
-  );
-  if (p.recentGreetings.length)
-    lines.push(
-      `- Openings you already used (never repeat their words or structure):\n${p.recentGreetings
-        .slice(-5)
-        .map((g) => `  - ${g.slice(0, 90)}`)
-        .join("\n")}`,
-    );
-  return defineInstructions({ content: lines.join("\n") });
-});
+  return lines.join("\n");
+}

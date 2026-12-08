@@ -86,3 +86,23 @@ export const SkipIcon = (p: IconProps) => (
     <path d="M18.5 5.5v13" />
   </Svg>
 );
+
+/** A cartoon pointing hand that "taps" Flamingo when nobody has touched anything for a while. */
+export const TapHand = ({ className }: IconProps) => {
+  // Finger, palm and thumb as one silhouette: drawn once fat in pink (the outline), then in white on
+  // top, so the outline only shows around the outside and never inside the hand.
+  const shape = (
+    <>
+      <rect x="16" y="8" width="12" height="34" rx="6" />
+      <path d="M12 36c0-5 3-8 8-8h18c6 0 10 4 10 10v10c0 10-7 18-17 18h-2c-9 0-17-7-17-16z" />
+      <ellipse cx="9" cy="44" rx="5.5" ry="8" transform="rotate(-25 9 44)" />
+    </>
+  );
+  return (
+    <svg className={className} viewBox="-3 -3 62 78" aria-hidden>
+      <circle className="tap-ring" cx="22" cy="8" r="7" fill="none" stroke="#fff" strokeWidth="2.5" />
+      <g fill="#c9457a" stroke="#c9457a" strokeWidth="5" strokeLinejoin="round">{shape}</g>
+      <g fill="#fff">{shape}</g>
+    </svg>
+  );
+};

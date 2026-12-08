@@ -1,5 +1,5 @@
 import { defineChannel, GET, POST } from "eve/channels";
-import { progressSummary, readData, recordSpeech, today, updateData } from "../lib/store";
+import { markPracticed, progressSummary, readData, recordSpeech, today, updateData } from "../lib/store";
 
 /**
  * Flamingo's own HTTP routes, used by the web app:
@@ -53,17 +53,28 @@ export default defineChannel({
       const { text } = (await request.json()) as { text: string };
       if (!text?.trim()) return Response.json({ translation: "" });
       const { generateText } = await import("ai");
-      const { flamingoModel } = await import("../lib/model");
-      const { text: translation } = await generateText({
-        model: flamingoModel().model,
-        system:
-          "Translate the English text into natural, neutral Latin American Spanish: use 'tú', no regional " +
-          "slang or expressions (no 'che', no voseo). Reply with the translation only, no quotes, no notes. " +
-          "Keep English words that are being taught exactly as they are.\n/no_think",
-        prompt: text.slice(0, 1500),
-        temperature: 0,
-      });
-      return Response.json({ translation: translation.replace(/<think>[\s\S]*?<\/think>/g, "").trim() });
+      const { flamingoModel, quickCall } = await import("../lib/model");
+      const source = text.slice(0, 1500);
+      try {
+        const { text: translation, finishReason } = await generateText({
+          model: flamingoModel().model,
+          system:
+            "Translate the English text into natural, neutral Latin American Spanish: use 'tú', no regional " +
+            "slang or expressions (no 'che', no voseo). Use correct Spanish punctuation: open every question " +
+            "with ¿ and every exclamation with ¡. Translate expressions and slang by meaning, never word by " +
+            "word ('No way!' → '¡No puede ser!', 'Quick question:' → 'Una pregunta rápida:'). " +
+            "Reply with the translation only, no quotes, no notes. " +
+            "Keep English words that are being taught exactly as they are.\n/no_think",
+          prompt: source,
+          // a translation is about as long as the original: anything far longer is a runaway loop
+          ...quickCall(Math.min(700, 60 + Math.ceil(source.length / 2)), 20_000),
+        });
+        const clean = translation.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
+        if (finishReason === "length" || !clean) return Response.json({ translation: "" }, { status: 502 });
+        return Response.json({ translation: spanishMarks(clean) });
+      } catch {
+        return Response.json({ translation: "" }, { status: 504 }); // timed out: the app offers a retry
+      }
     }),
 
     // How to say one English word, for a Spanish speaker: sound rules first, the model as a fallback
@@ -79,9 +90,10 @@ export default defineChannel({
       const cached = (await readData()).pronunciation.find((p) => p.word === key)?.tip;
       if (cached) return Response.json({ tip: cached });
       const { generateText } = await import("ai");
-      const { flamingoModel } = await import("../lib/model");
-      const { text } = await generateText({
+      const { flamingoModel, quickCall } = await import("../lib/model");
+      const { text, finishReason } = await generateText({
         model: flamingoModel().model,
+        ...quickCall(120, 20_000),
         system: [
           "Eres un coach de pronunciación de inglés para hispanohablantes. Respondes SIEMPRE en español neutro " +
             "latinoamericano (tú, sin modismos, sin 'che').",
@@ -97,8 +109,8 @@ export default defineChannel({
           "/no_think",
         ].join("\n"),
         prompt: `${key} →`,
-        temperature: 0.2,
       });
+      if (finishReason === "length") return Response.json({ tip: "" }); // rambled: don't cache it
       const tip = text
         .replace(/<think>[\s\S]*?<\/think>/g, "")
         .replace(/^.*?→\s*/, "")
@@ -124,7 +136,10 @@ export default defineChannel({
     POST("/eve/v1/flamingo/speech-score", async (request) => {
       const { clarity, unclear } = (await request.json()) as { clarity?: number; unclear?: string[] };
       const words = (unclear ?? []).map((w) => w.toLowerCase().replace(/[^a-z'-]/g, "")).filter((w) => w.length > 1);
-      await updateData((data) => recordSpeech(data, typeof clarity === "number" ? clarity : null, words));
+      await updateData((data) => {
+        markPracticed(data); // passed practice phrases never reach the agent, but they count
+        recordSpeech(data, typeof clarity === "number" ? clarity : null, words);
+      });
       return Response.json({ ok: true });
     }),
 
@@ -188,3 +203,18 @@ export default defineChannel({
     }),
   ],
 });
+
+/** Small models often forget the opening ¿ and ¡ of Spanish: add them to each sentence that lacks one. */
+function spanishMarks(text: string) {
+  return text
+    .split(/(?<=[.!?…])\s+/)
+    .map((sentence) => {
+      const end = sentence.trimEnd().at(-1);
+      const open = end === "?" ? "¿" : end === "!" ? "¡" : "";
+      if (!open || sentence.includes(open)) return sentence;
+      // after a lead-in like "Pregunta rápida:" the question starts after the colon
+      const colon = sentence.lastIndexOf(": ");
+      return colon >= 0 ? `${sentence.slice(0, colon + 2)}${open}${sentence.slice(colon + 2)}` : `${open}${sentence}`;
+    })
+    .join(" ");
+}

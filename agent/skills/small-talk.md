@@ -12,7 +12,10 @@ description: Practice mode for relaxed everyday conversation (weekend, hobbies, 
   "I know, right?", "Fair enough".
 - Corrections: only the ones that block understanding or repeat often.
 
-## How to start an informal conversation (teach these as tips)
+## How to start an informal conversation (teach these as tips, later in the chat)
+
+In the opening itself, just USE one of these naturally, like a friend would: one question, no
+tip and no `Say:`. Teach them as a "Tip:" only after a few replies.
 
 - Openers: "So, how's your week been?", "Have you been here before?", "What do you do?",
   "Any plans for the weekend?", "How do you know (the host)?"

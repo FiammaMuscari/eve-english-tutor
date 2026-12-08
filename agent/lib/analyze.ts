@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { flamingoModel } from "./model";
+import { flamingoModel, quickCall } from "./model";
 
 export const analysisSchema = z.object({
   mistakes: z
@@ -64,8 +64,7 @@ export async function analyzeTurn(learner: string, tutor: string, signal?: Abort
     // "/no_think" turns off qwen3's slow thinking mode; other models ignore it.
     system: `${SYSTEM}\n/no_think`,
     prompt: `LEARNER: ${learner}\n\nTUTOR: ${tutor}`,
-    abortSignal: signal,
-    temperature: 0,
+    ...quickCall(900, 45_000, signal),
   });
   return output;
 }

@@ -53,8 +53,34 @@ export interface Listener {
   cancel(): void;
 }
 
-export function startListening(engine: Engine, onInterim: (text: string) => void): Promise<Listener> {
-  return engine === "whisper" ? startRecorder(onInterim) : startBrowserRecognition(onInterim);
+/*
+ * Never both at once: the mic must not record Flamingo's own voice (it would transcribe it and
+ * answer itself). Speaking is refused while the mic is open, and the mic waits until Flamingo
+ * has finished plus a short tail (speaker / Bluetooth latency and room echo).
+ */
+const ECHO_TAIL_MS = 450;
+let micOpen = false;
+let speakingNow = false;
+let lastSpeechEnd = 0;
+let speechGen = 0;
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+export async function startListening(engine: Engine, onInterim: (text: string) => void): Promise<Listener> {
+  stopSpeaking();
+  while (speakingNow || performance.now() < lastSpeechEnd + ECHO_TAIL_MS)
+    await sleep(Math.max(40, lastSpeechEnd + ECHO_TAIL_MS - performance.now()));
+  const inner = await (engine === "whisper" ? startRecorder(onInterim) : startBrowserRecognition(onInterim));
+  micOpen = true;
+  return {
+    stop(options) {
+      micOpen = false;
+      return inner.stop(options);
+    },
+    cancel() {
+      micOpen = false;
+      inner.cancel();
+    },
+  };
 }
 
 /**
@@ -254,6 +280,9 @@ function startBrowserRecognition(onInterim: (text: string) => void): Promise<Lis
 let current: HTMLAudioElement | null = null;
 
 export function stopSpeaking() {
+  speechGen++; // a reply still being synthesized won't start playing
+  if (speakingNow) lastSpeechEnd = performance.now();
+  speakingNow = false;
   current?.pause();
   current = null;
   stopMeter();
@@ -274,7 +303,20 @@ export function cleanForSpeech(text: string) {
 export async function speak(text: string, useLocal: boolean, onStart?: (metered: boolean) => void) {
   stopSpeaking();
   const clean = cleanForSpeech(text);
-  if (!clean) return;
+  if (!clean || micOpen) return;
+  const gen = speechGen;
+  speakingNow = true;
+  try {
+    await speakNow(clean, useLocal, gen, onStart);
+  } finally {
+    if (gen === speechGen) {
+      speakingNow = false;
+      lastSpeechEnd = performance.now();
+    }
+  }
+}
+
+async function speakNow(clean: string, useLocal: boolean, gen: number, onStart?: (metered: boolean) => void) {
   if (useLocal) {
     try {
       const res = await fetch("/eve/v1/flamingo/tts", {
@@ -283,7 +325,9 @@ export async function speak(text: string, useLocal: boolean, onStart?: (metered:
         body: JSON.stringify({ text: clean }),
       });
       if (!res.ok) throw new Error(await res.text());
-      const audio = new Audio(URL.createObjectURL(await res.blob()));
+      const blob = await res.blob();
+      if (gen !== speechGen || micOpen) return; // stopped (or the mic opened) while synthesizing
+      const audio = new Audio(URL.createObjectURL(blob));
       current = audio;
       try {
         meterAudio(audio);
@@ -303,6 +347,7 @@ export async function speak(text: string, useLocal: boolean, onStart?: (metered:
       console.warn("Local TTS failed, using the browser voice", err);
     }
   }
+  if (gen !== speechGen || micOpen) return;
   const u = new SpeechSynthesisUtterance(clean);
   u.lang = "en-US";
   const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));

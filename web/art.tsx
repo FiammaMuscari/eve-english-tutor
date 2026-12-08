@@ -77,7 +77,12 @@ export function FlamingoF({ className }: ArtProps) {
       <path d="M22 54 q13 -8 27 1 q-11 9 -27 -1z" fill="#ec6f99" />
       {/* head */}
       <circle cx="20" cy="15" r="12" fill="#f8a1bf" />
-      <circle cx="13" cy="20" r="3.5" fill="#f37aa2" opacity=".6" />
+      {/* the little detail: Flamingo's yellow headphones (band over the head, cup on the back) */}
+      <path d="M10.5 15 C7.5 3 19 -0.5 26.5 4.5" stroke="#c98a00" strokeWidth="3.6" strokeLinecap="round" fill="none" />
+      <path d="M10.5 15 C7.5 3 19 -0.5 26.5 4.5" stroke="#ffd35c" strokeWidth="2" strokeLinecap="round" fill="none" />
+      <rect x="5.5" y="11" width="9" height="13.5" rx="4.5" fill="#ffd35c" stroke="#2a1d22" strokeWidth="1.3" />
+      <rect x="8" y="13.6" width="4" height="8.3" rx="2" fill="#ffad33" />
+      <circle cx="16" cy="21.5" r="3" fill="#f37aa2" opacity=".6" />
       <ellipse cx="22.5" cy="12.5" rx="4.2" ry="5" fill="#fff" stroke="#2a1d22" strokeWidth="1" />
       <ellipse cx="23.6" cy="13.2" rx="2.5" ry="3.1" fill="#2a1d22" />
       <circle cx="24.4" cy="11.8" r="1" fill="#fff" />

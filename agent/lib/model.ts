@@ -6,6 +6,22 @@ import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
  * - "ollama" (default): local, free and unlimited. Vercel can't reach your PC, so not for deploy.
  * - "gemini": Google's free tier. Used for the deployed version.
  */
+/**
+ * Settings for the small side calls (translation, tips, analysis). qwen3 on greedy decoding can
+ * fall into a repetition loop and generate for minutes; since Ollama serves one request at a time,
+ * that would freeze the whole app. So: no thinking, a hard cap on output, and a time limit.
+ */
+export function quickCall(maxOutputTokens: number, timeoutMs = 25_000, signal?: AbortSignal) {
+  const timeout = AbortSignal.timeout(timeoutMs);
+  return {
+    maxOutputTokens,
+    temperature: 0.2,
+    frequencyPenalty: 0.3,
+    abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
+    providerOptions: { ollama: { reasoningEffort: "none" } },
+  };
+}
+
 export function flamingoModel() {
   const provider = process.env.FLAMINGO_MODEL_PROVIDER ?? (process.env.VERCEL ? "gemini" : "ollama");
 

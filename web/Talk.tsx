@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useEveAgent } from "eve/react";
 import { CapybaraArt, FlamingoArt, LagoonArt, LeavesArt } from "./art";
-import { ChatIcon, MicIcon, RestartIcon, SkipIcon, SlidersIcon, SpeakerIcon, StopIcon, TypeIcon } from "./icons";
+import { ChatIcon, MicIcon, RestartIcon, SkipIcon, SlidersIcon, SpeakerIcon, StopIcon, TapHand, TypeIcon } from "./icons";
 import { audioContext, level } from "./meter";
 import {
   browserSttAvailable,
@@ -28,12 +28,12 @@ const cleanText = (text: string) => text.replace(SPEECH_CHECK, "").replace(SPANI
 
 /** Practice scenarios. Each one matches a skill in agent/skills/. */
 const TOPICS = [
-  { id: "", emoji: "🎲", label: "Libre" },
-  { id: "pronunciation", emoji: "🎯", label: "Pronunciar" },
-  { id: "small-talk", emoji: "☕", label: "Charla" },
-  { id: "work", emoji: "💼", label: "Trabajo" },
-  { id: "travel", emoji: "✈️", label: "Viajes" },
-  { id: "restaurant", emoji: "🍽️", label: "Comida" },
+  { id: "", emoji: "🎲", label: "Libre", tint: "t-pink" },
+  { id: "pronunciation", emoji: "🎯", label: "Pronunciar", tint: "t-gold" },
+  { id: "small-talk", emoji: "☕", label: "Charla", tint: "t-chat" },
+  { id: "work", emoji: "💼", label: "Trabajo", tint: "t-lilac" },
+  { id: "travel", emoji: "✈️", label: "Viajes", tint: "t-chat" },
+  { id: "restaurant", emoji: "🍽️", label: "Comida", tint: "t-gold" },
 ];
 
 /** In pronunciation practice Flamingo ends with `Say: "…"`: the phrase to repeat. */
@@ -81,6 +81,19 @@ function compare(target: string, heard: Heard): Attempt {
   }
   const score = marks.reduce<number>((a, p) => a + (p ?? 0), 0) / Math.max(1, tn.length);
   return { target: t.join(" "), marks, score };
+}
+
+/** Practice: say at least 70% of the phrase well and you move on; below that, repeat it. */
+const PASS = 0.7;
+/** How long the review of weak words waits before the next phrase comes by itself. */
+const REVIEW_MS = 12000;
+const CHEERS = ["Nice! 🎉", "Great job! ✨", "Spot on! 🎯", "Nailed it! 🔥", "Awesome! 💪", "Love it! 🦩", "Smooth! 😎"];
+
+/** True when what the mic heard is mostly the line Flamingo just said (its own voice leaking in). */
+function isEcho(said: string, heard: string) {
+  const mine = new Set(said.split(/\s+/).map(norm).filter(Boolean));
+  const words = heard.split(/\s+/).map(norm).filter(Boolean);
+  return words.length >= 5 && words.filter((w) => mine.has(w)).length / words.length >= 0.8;
 }
 
 /** The target phrase, each word colored by how well it was said (missed words in red, crossed). */
@@ -207,6 +220,7 @@ function Clarity({ text }: { text: string }) {
 
 const translations = new Map<string, Promise<string>>();
 
+/** Spanish translation, cached. Resolves "" on failure, and failures are never cached (tap again = retry). */
 function translate(text: string) {
   if (!translations.has(text))
     translations.set(
@@ -216,8 +230,11 @@ function translate(text: string) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ text }),
       })
-        .then((r) => r.json() as Promise<{ translation: string }>)
-        .then((r) => r.translation)
+        .then(async (r) => {
+          const body = (await r.json()) as { translation?: unknown };
+          if (!r.ok || typeof body.translation !== "string" || !body.translation.trim()) throw new Error("no translation");
+          return body.translation;
+        })
         .catch(() => {
           translations.delete(text);
           return "";
@@ -245,17 +262,26 @@ function Translatable({
   const [local, setLocal] = useState(false);
   const open = controlled ?? local;
   const [es, setEs] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const clean = cleanText(text);
+  // A new line forgets the old translation; closing keeps it, so it can fade out instead of vanishing.
+  useEffect(() => setEs(null), [clean]);
   useEffect(() => {
-    setEs(null);
-    if (open) void translate(clean).then(setEs);
-  }, [clean, open]);
+    if (!open) return;
+    let alive = true; // a slow answer for an older line must not land under this one
+    void translate(clean).then((t) => alive && setEs(t));
+    return () => {
+      alive = false;
+    };
+  }, [clean, open, attempt]);
   return (
-    <span className="translatable">
-      {children ?? clean}
+    <span className={`translatable ${open ? "tr-open" : ""}`}>
+      {/* only the English shrinks; the Spanish keeps its own size, so nothing moves twice */}
+      <span className="tr-en">{children ?? clean}</span>
       <button
         className={`tr-toggle ${open ? "open" : ""}`}
         title={open ? "Ocultar traducción" : "Ver traducción"}
+        aria-label={open ? "Ocultar traducción" : "Ver traducción"}
         aria-expanded={open}
         onClick={(e) => {
           e.stopPropagation();
@@ -264,7 +290,25 @@ function Translatable({
       >
         ▸
       </button>
-      <span className={`tr-text ${open ? "show" : ""}`}>{open ? (es ?? "…") : ""}</span>
+      <span className="tr-wrap" aria-hidden={!open}>
+       <span className="tr-text">
+        {es === null ? (
+          open ? "Traduciendo…" : ""
+        ) : es ? (
+          es
+        ) : (
+          <button
+            className="tr-retry"
+            onClick={(e) => {
+              e.stopPropagation();
+              setAttempt((n) => n + 1);
+            }}
+          >
+            No se pudo traducir · reintentar ↻
+          </button>
+        )}
+       </span>
+      </span>
     </span>
   );
 }
@@ -279,8 +323,40 @@ function useSetting<T>(key: string, initial: T) {
 }
 
 /** The heart of the app: Flamingo in a circle that breathes with whoever is speaking. */
-function Orb({ mode, synthetic, onClick, label }: { mode: Mode; synthetic: boolean; onClick: () => void; label: string }) {
+function Orb({
+  mode,
+  synthetic,
+  onClick,
+  label,
+  hint = false,
+}: {
+  mode: Mode;
+  synthetic: boolean;
+  onClick: () => void;
+  label: string;
+  /** After a while with no touch, a faint hand taps Flamingo to show where to tap. */
+  hint?: boolean;
+}) {
   const ref = useRef<HTMLButtonElement>(null);
+  const [showHint, setShowHint] = useState(false);
+  useEffect(() => {
+    setShowHint(false);
+    if (!hint || mode !== "idle") return;
+    let timer = 0;
+    const arm = () => {
+      setShowHint(false);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setShowHint(true), 5000);
+    };
+    arm();
+    window.addEventListener("pointerdown", arm);
+    window.addEventListener("keydown", arm);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("pointerdown", arm);
+      window.removeEventListener("keydown", arm);
+    };
+  }, [hint, mode]);
   useEffect(() => {
     let raf = 0;
     let smooth = 0;
@@ -319,6 +395,7 @@ function Orb({ mode, synthetic, onClick, label }: { mode: Mode; synthetic: boole
         <LagoonArt className="orb-scene" />
         <FlamingoArt className={`orb-flamingo ${act}`} inWater />
       </span>
+      <TapHand className={`tap-hand ${showHint ? "on" : ""}`} />
     </button>
   );
 }
@@ -356,6 +433,15 @@ export function Talk({ active = true }: { active?: boolean }) {
   const listener = useRef<Listener | null>(null);
   const listeningRef = useRef(false);
   listeningRef.current = listening;
+  /** The mic is opening (it waits for Flamingo's voice to fade first). */
+  const starting = useRef(false);
+  /** Your last try at the practice phrase (passes aren't sent to the agent, so they live here). */
+  const [practiceAttempt, setPracticeAttempt] = useState<Attempt | null>(null);
+  /** Badly said words to look at before the next phrase. */
+  const [toReview, setToReview] = useState<string[] | null>(null);
+  const reviewDone = useRef<(() => void) | null>(null);
+  const reviewTimer = useRef(0);
+  const [reviewHeld, setReviewHeld] = useState(false);
   const prevStatus = useRef(agent.status);
 
   const messages = (agent.messages as unknown as Msg[])
@@ -392,6 +478,13 @@ export function Talk({ active = true }: { active?: boolean }) {
 
   async function say(text: string) {
     if (!voiceOn) return;
+    // Never talk over an open mic: it would record Flamingo's own voice.
+    if (listeningRef.current || starting.current) {
+      listener.current?.cancel();
+      listener.current = null;
+      setListening(false);
+      setLive("");
+    }
     await speak(text, voice.tts, (metered) => setSpeaking(metered ? "metered" : "synthetic"));
     setSpeaking(false);
   }
@@ -408,37 +501,65 @@ export function Talk({ active = true }: { active?: boolean }) {
     return r.text;
   }
 
-  /** After Flamingo's feedback: a new phrase if it went well (or after 2 retries), else the same one. */
+  /**
+   * After Flamingo's feedback. A miss hands control to you: nothing plays and the mic stays closed;
+   * tap the red words to hear the whole phrase, the mic when you're ready, or "Otra" to skip.
+   * Returns whether the hands-free loop should keep going.
+   */
   async function advanceDrill(myRound: number) {
-    if (myRound !== round.current) return;
+    if (myRound !== round.current) return false;
     const score = lastScore.current;
     lastScore.current = null;
     const current = drillRef.current;
-    if (!current || score === null || score >= 0.85 || current.tries >= 2) {
-      const next = await nextPhrase();
-      if (myRound === round.current) await say(next);
-    } else {
+    if (current && score !== null && score < PASS) {
       setDrill({ ...current, tries: current.tries + 1 });
-      await say(current.phrase);
+      return false;
     }
+    const next = await nextPhrase();
+    if (myRound === round.current) await say(next);
+    return true;
   }
 
   // When Flamingo finishes a reply, read it aloud (and in practice, serve the next phrase).
   useEffect(() => {
-    if (prevStatus.current === "busy" && agent.status === "idle" && lastFlamingo) {
+    if (prevStatus.current === "busy" && agent.status === "idle" && lastFlamingo && !retrying.current) {
       const myRound = round.current;
       void (async () => {
         if (practice) setFeedback(lastFlamingo.text);
         await say(lastFlamingo.text);
-        if (practice) await advanceDrill(myRound);
+        if (practice && !(await advanceDrill(myRound))) return; // a miss: you take it from here
         await autoListen(myRound);
       })();
     }
     prevStatus.current = agent.status;
   }, [agent.status]);
 
+  // A turn that takes too long (the local model is stuck or queued): offer a retry, never a frozen app.
+  const lastSent = useRef("");
+  const retrying = useRef(false);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    setSlow(false);
+    if (!busy) return;
+    const timer = setTimeout(() => setSlow(true), 40_000);
+    return () => clearTimeout(timer);
+  }, [busy]);
+
+  async function retryTurn() {
+    setSlow(false);
+    retrying.current = true; // the cancelled turn going idle must not replay the old line
+    try {
+      await agent.cancel();
+    } catch {
+      /* already over */
+    }
+    retrying.current = false;
+    await send(lastSent.current);
+  }
+
   async function send(text: string) {
     if (!text.trim() || agent.status === "resuming") return;
+    lastSent.current = text.trim();
     setError(null);
     try {
       await agent.send(text.trim());
@@ -473,6 +594,7 @@ export function Talk({ active = true }: { active?: boolean }) {
   /** Stop everything from the current round (voice, pending steps) and clear the chat. */
   function reset() {
     round.current++;
+    reviewDone.current?.();
     stopSpeaking();
     setSpeaking(false);
     setPanel("none");
@@ -485,6 +607,7 @@ export function Talk({ active = true }: { active?: boolean }) {
   /** Practice: skip to another phrase. */
   function skipPhrase() {
     const myRound = ++round.current;
+    reviewDone.current?.();
     stopSpeaking();
     setSpeaking(false);
     lastScore.current = null;
@@ -495,10 +618,54 @@ export function Talk({ active = true }: { active?: boolean }) {
     });
   }
 
+  /** Shows the weak words and waits: "Siguiente", a restart, or ~12 s untouched (tapping a word keeps it open). */
+  function reviewWords(words: string[]) {
+    return new Promise<void>((resolve) => {
+      const finish = () => {
+        clearTimeout(reviewTimer.current);
+        reviewDone.current = null;
+        setToReview(null);
+        resolve();
+      };
+      reviewDone.current = finish;
+      setReviewHeld(false);
+      setToReview(words);
+      reviewTimer.current = window.setTimeout(finish, REVIEW_MS);
+    });
+  }
+
   /** Hands-free: once Flamingo has spoken, open the mic again so the practice never stops. */
   async function autoListen(myRound: number) {
-    if (!handsFreeRef.current || document.hidden || myRound !== round.current || listeningRef.current) return;
+    if (!handsFreeRef.current || document.hidden || myRound !== round.current || listeningRef.current || starting.current)
+      return;
     await toggleMic();
+  }
+
+  /**
+   * Practice: 70%+ of the phrase said → a quick cheer and a breath to see your colors. If some words
+   * came out badly, they're offered for review first (tap one to hear it and get the tip); the next
+   * phrase comes on "Siguiente", or by itself after a few seconds if you don't touch anything.
+   */
+  async function passPhrase(myRound: number, heard: Heard, attempt: Attempt) {
+    const cheer = CHEERS[Math.floor(Math.random() * CHEERS.length)]!;
+    setFeedback(cheer);
+    void fetch("/eve/v1/flamingo/speech-score", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ clarity: heard.clarity, unclear: heard.unclear?.map((u) => u.word) ?? [] }),
+    }).catch(() => {});
+    await say(cheer);
+    if (myRound !== round.current) return;
+    const weak = [
+      ...new Set(attempt.target.split(" ").filter((_, i) => (attempt.marks[i] ?? 0) < 0.55).map(norm).filter(Boolean)),
+    ];
+    if (weak.length) await reviewWords(weak);
+    else await new Promise((r) => setTimeout(r, 1100));
+    if (myRound !== round.current) return;
+    const next = await nextPhrase();
+    if (myRound !== round.current) return;
+    await say(next);
+    await autoListen(myRound);
   }
 
   // Hands-free: send when you stop talking (~1.3 s of quiet); close the mic if you say nothing.
@@ -548,6 +715,8 @@ export function Talk({ active = true }: { active?: boolean }) {
     setError(null);
     audioContext();
     if (!listening) {
+      if (starting.current) return;
+      starting.current = true;
       stopSpeaking();
       setSpeaking(false);
       setLive("");
@@ -556,9 +725,12 @@ export function Talk({ active = true }: { active?: boolean }) {
         setListening(true);
       } catch (err) {
         setError(String((err as Error).message ?? err));
+      } finally {
+        starting.current = false;
       }
       return;
     }
+    const myRound = round.current;
     setListening(false);
     setTranscribing(true);
     try {
@@ -591,9 +763,22 @@ export function Talk({ active = true }: { active?: boolean }) {
         setPanel("type");
         return;
       }
+      // Safety net: if what we heard is mostly Flamingo's own last line, it was the speaker, not you.
+      if (!target && lastFlamingo && isEcho(lastFlamingo.text, heard.text)) {
+        setError("Me escuché a mí mismo 🙉 Dilo de nuevo (mejor con auriculares).");
+        return;
+      }
       const attempt = target ? compare(target, heard) : undefined;
       if (attempt) lastScore.current = attempt.score;
       if (attempt) saveAttempt(heard.text, attempt);
+      if (practice && attempt) {
+        setPracticeAttempt(attempt);
+        if (attempt.score >= PASS) {
+          lastScore.current = null;
+          void passPhrase(myRound, heard, attempt);
+          return;
+        }
+      }
       await send(withNotes(heard, attempt));
     } catch (err) {
       setError(String((err as Error).message ?? err));
@@ -632,19 +817,22 @@ export function Talk({ active = true }: { active?: boolean }) {
         <LeavesArt className="deco deco-leaves-l" />
         <LeavesArt className="deco deco-leaves-r" />
         <CapybaraArt className="deco deco-capy" />
-        <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" />
-        <p className="tap">Tap Flamingo</p>
-        <div className="topics" role="radiogroup" aria-label="Topic">
+        <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" hint />
+        <p className="tap">Toca a Flamingo o elige un tema</p>
+        <div className="topics" aria-label="Temas">
           {TOPICS.map((t) => (
             <button
               key={t.id || "free"}
-              role="radio"
-              aria-checked={topic === t.id}
-              className={`topic ${topic === t.id ? "on" : ""}`}
-              onClick={() => setTopic(t.id)}
+              className={`topic ${t.tint} ${topic === t.id ? "on" : ""}`}
+              title={topic === t.id ? "Tu último tema" : undefined}
+              onClick={() => {
+                // One tap: pick the topic and start right away.
+                setTopic(t.id);
+                begin(t.id);
+              }}
             >
-              <span>{t.emoji}</span>
-              {t.label}
+              <span className="topic-emoji">{t.emoji}</span>
+              <small>{t.label}</small>
             </button>
           ))}
         </div>
@@ -656,7 +844,9 @@ export function Talk({ active = true }: { active?: boolean }) {
   const myAttempt = lastMine ? attempts.get(cleanText(lastMine.text)) : undefined;
   // In practice, show your attempt only while it's about the phrase on screen.
   const attemptOnPhrase =
-    !!myAttempt && !!drill && myAttempt.target === drill.phrase.split(/\s+/).filter((x) => norm(x)).join(" ");
+    !!practiceAttempt &&
+    !!drill &&
+    practiceAttempt.target === drill.phrase.split(/\s+/).filter((x) => norm(x)).join(" ");
 
   return (
     <section className="stage">
@@ -694,6 +884,30 @@ export function Talk({ active = true }: { active?: boolean }) {
           <span className="coach-note">
             {mode === "thinking" ? <span className="dots"><i /><i /><i /></span> : feedback ?? ""}
           </span>
+          {toReview && (
+            <div className="review fade">
+              <span className="review-label">Repasa antes de seguir</span>
+              <div className="review-words">
+                {toReview.map((w) => (
+                  <button
+                    key={w}
+                    className="review-word"
+                    onClick={() => {
+                      clearTimeout(reviewTimer.current); // you're reviewing: wait for "Siguiente"
+                      setReviewHeld(true);
+                      openTip(w);
+                    }}
+                  >
+                    <SpeakerIcon />
+                    {w}
+                  </button>
+                ))}
+              </div>
+              <button className={`review-next ${reviewHeld ? "held" : ""}`} onClick={() => reviewDone.current?.()}>
+                Siguiente <SkipIcon />
+              </button>
+            </div>
+          )}
         </div>
       ) : (
       <div className="caption flamingo-line" aria-live="polite">
@@ -729,13 +943,24 @@ export function Talk({ active = true }: { active?: boolean }) {
         synthetic={speaking === "synthetic"}
         onClick={() => (mode === "speaking" ? (stopSpeaking(), setSpeaking(false)) : void toggleMic())}
         label={listening ? "Stop and send" : "Talk"}
+        hint
       />
 
       <div className={`caption my-line ${mode === "listening" ? "live" : ""} ${mode === "transcribing" ? "pending" : ""}`}>
         {mode === "listening" || mode === "transcribing" ? (
           <span className="live-text">{myText}</span>
-        ) : practice && !attemptOnPhrase ? (
-          <span className="hint">Toca el micrófono y dila 🎤</span>
+        ) : practice ? (
+          attemptOnPhrase ? (
+            <span key={practiceAttempt!.target + practiceAttempt!.score} className="fade">
+              {/* tap any word (the red ones!) to hear the whole phrase again */}
+              <AttemptView attempt={practiceAttempt!} onWord={() => void say(drill!.phrase)} />
+              {practiceAttempt!.score < PASS && mode === "idle" && (
+                <span className="hint retry-hint">🔊 Toca lo rojo para oírla entera · 🎤 cuando quieras</span>
+              )}
+            </span>
+          ) : (
+            <span className="hint">Toca el micrófono y dila 🎤</span>
+          )
         ) : (
           lastMine && (
             <span key={lastMine.id} className="fade">
@@ -754,21 +979,27 @@ export function Talk({ active = true }: { active?: boolean }) {
         )}
       </div>
 
+      {slow && busy && (
+        <div className="slow-note">
+          🦩 Flamingo está tardando más de lo normal…
+          <button onClick={() => void retryTurn()}>Reintentar ↻</button>
+        </div>
+      )}
       {error && <div className="error">{error}</div>}
       {agent.error && <div className="error">{String(agent.error.message ?? agent.error)}</div>}
 
       <div className="dock">
-        <button className={`icon ${panel === "history" ? "on" : ""}`} onClick={() => setPanel(panel === "history" ? "none" : "history")}>
+        <button className={`icon t-chat ${panel === "history" ? "on" : ""}`} onClick={() => setPanel(panel === "history" ? "none" : "history")}>
           <ChatIcon />
           <small>Chat</small>
         </button>
         {practice ? (
-          <button className="icon" onClick={skipPhrase} disabled={listening || transcribing}>
+          <button className="icon t-gold" onClick={skipPhrase} disabled={listening || transcribing}>
             <SkipIcon />
             <small>Otra</small>
           </button>
         ) : (
-          <button className={`icon ${panel === "type" ? "on" : ""}`} onClick={() => setPanel(panel === "type" ? "none" : "type")}>
+          <button className={`icon t-gold ${panel === "type" ? "on" : ""}`} onClick={() => setPanel(panel === "type" ? "none" : "type")}>
             <TypeIcon />
             <small>Escribir</small>
           </button>
@@ -781,12 +1012,12 @@ export function Talk({ active = true }: { active?: boolean }) {
         >
           {listening ? <StopIcon /> : <MicIcon />}
         </button>
-        <button className={`icon ${panel === "settings" ? "on" : ""}`} onClick={() => setPanel(panel === "settings" ? "none" : "settings")}>
+        <button className={`icon t-lilac ${panel === "settings" ? "on" : ""}`} onClick={() => setPanel(panel === "settings" ? "none" : "settings")}>
           <SlidersIcon />
           <small>Ajustes</small>
         </button>
         <button
-          className="icon"
+          className="icon t-pink"
           onClick={() => {
             // Start over right away, same topic (change topic from the badge at the top).
             const again = sessionTopic;
