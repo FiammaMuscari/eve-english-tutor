@@ -1,4 +1,4 @@
-import { MEASURED, NEW_LEARNER, expect, fakeMic, mockApi, quiet, test } from "./fixtures";
+import { MEASURED, NEW_LEARNER, expect, fakeMic, fakeSpeaker, mockApi, plays, quiet, test } from "./fixtures";
 
 test.describe("start screen", () => {
   test.beforeEach(async ({ page }) => {
@@ -70,6 +70,28 @@ test.describe("pronunciation practice with the mic", () => {
   });
 });
 
+test("a miss keeps the screen still, and tapping the red words says the whole phrase", async ({ page }) => {
+  await mockApi(page);
+  await fakeSpeaker(page);
+  await fakeMic(page, "Good night"); // the phrase is "Good morning": a miss
+  const sessions: string[] = [];
+  page.on("request", (r) => r.url().includes("/eve/v1/session") && r.method() === "POST" && sessions.push(r.url()));
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+
+  const red = page.locator(".attempt .w.bad");
+  await expect(red).toHaveText("morning", { timeout: 15_000 });
+  await expect(page.locator(".coach-note")).toHaveText(""); // no reply text pushing the phrase around
+  await expect(page.locator(".sheet")).toHaveCount(0); // no tip panel
+  const before = await plays(page);
+  await red.click();
+  await expect.poll(() => plays(page)).toBeGreaterThan(before); // Flamingo says it again
+  await expect(page.locator(".sheet")).toHaveCount(0);
+  const sent = sessions.filter((u) => !/prewarm/.test(u));
+  expect(sent.length, "a miss in practice never goes to the model").toBeLessThanOrEqual(1);
+});
+
 test("explains what to do in a browser that can't recognize speech (Firefox)", async ({ page }) => {
   await mockApi(page);
   await quiet(page);
@@ -102,6 +124,22 @@ test.describe("progress", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Mi progreso" }).click();
     await expect(page.getByText(/Midiendo tu inglés: habla 3 frases más/)).toBeVisible();
+  });
+
+  test("going back to it shows the last numbers at once, no reload", async ({ page }) => {
+    await mockApi(page, MEASURED);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Mi progreso" }).click();
+    await expect(page.getByText("Nivel 4")).toBeVisible();
+    await page.getByRole("button", { name: "Hablar" }).click();
+    // The server is slow now: the dashboard must not wait for it.
+    await page.route("**/eve/v1/flamingo/progress", async (route) => {
+      await new Promise((r) => setTimeout(r, 4000));
+      await route.fulfill({ json: MEASURED });
+    });
+    await page.getByRole("button", { name: "Mi progreso" }).click();
+    await expect(page.getByText("Nivel 4")).toBeVisible({ timeout: 500 });
+    await expect(page.getByText("…", { exact: true })).toHaveCount(0);
   });
 
   test("refreshes by itself when new progress arrives", async ({ page }) => {

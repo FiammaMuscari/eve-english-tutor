@@ -29,11 +29,10 @@ function App() {
       <main style={{ display: tab === "talk" ? "flex" : "none" }}>
         <Talk active={tab === "talk"} />
       </main>
-      {tab === "progress" && (
-        <main>
-          <Dashboard />
-        </main>
-      )}
+      {/* Progress stays mounted too: opening it shows the last data at once and refreshes in place. */}
+      <main style={tab === "progress" ? undefined : { display: "none" }}>
+        <Dashboard active={tab === "progress"} />
+      </main>
     </div>
   );
 }

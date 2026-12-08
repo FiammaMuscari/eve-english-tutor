@@ -110,8 +110,23 @@ function Ring({ value, size = 128, stroke = 10 }: { value: number; size?: number
   );
 }
 
-export function Dashboard() {
-  const [data, setData] = useState<Progress | null>(null);
+/** The last progress seen, also across app restarts: the dashboard shows it at once, then refreshes in place. */
+const CACHE_KEY = "flamingo.progress";
+function cachedProgress(): Progress | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null") as Progress | null;
+    return saved?.english ? saved : null; // an old cache from before the English level: ignore
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Stays mounted while you're on the other tab (like Talk), so opening it never starts over:
+ * it shows what it had and refreshes in place while visible.
+ */
+export function Dashboard({ active = true }: { active?: boolean }) {
+  const [data, setData] = useState<Progress | null>(cachedProgress);
   const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [openDay, setOpenDay] = useState<string | null>(null);
@@ -121,7 +136,12 @@ export function Dashboard() {
     try {
       const res = await fetch("/eve/v1/flamingo/progress");
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      setData((await res.json()) as Progress);
+      const text = await res.text();
+      // Same data: no re-render, nothing on screen moves.
+      if (text !== localStorage.getItem(CACHE_KEY)) {
+        setData(JSON.parse(text) as Progress);
+        localStorage.setItem(CACHE_KEY, text);
+      }
       setError(null);
     } catch (err) {
       setError(`No pude cargar tu progreso: ${String(err)}`);
@@ -129,10 +149,11 @@ export function Dashboard() {
   }
 
   useEffect(() => {
+    if (!active) return;
     void load();
     const t = setInterval(() => !document.hidden && void load(), 8000);
     return () => clearInterval(t);
-  }, []);
+  }, [active]);
 
   async function regenerate(kind: "plan" | "challenge") {
     setPending(kind);
@@ -140,8 +161,8 @@ export function Dashboard() {
     setTimeout(() => setPending(null), 45_000); // the planner subagent works in the background
   }
 
-  if (error) return <div className="error">{error}</div>;
-  if (!data) return <p className="muted">…</p>;
+  // A failed refresh keeps what's on screen; the error only shows when there's nothing to show.
+  if (!data) return error ? <div className="error">{error}</div> : <p className="muted">…</p>;
 
   const practiced = new Set(data.practiceDays);
   const today = isoDay(new Date());

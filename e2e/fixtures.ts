@@ -64,6 +64,17 @@ export async function mockApi(page: Page, progress: object = MEASURED) {
         return json({ stt: false, tts: true, ttsEngine: "server" });
       case "/eve/v1/flamingo/phrase":
         return json({ text: "Good morning", meaning: "Buenos días", kind: "everyday", level: "A" });
+      case "/eve/v1/flamingo/tts-stream": {
+        // One tiny silent WAV per sentence, framed like the server: a 4-byte length, then the file.
+        const { parts } = route.request().postDataJSON() as { parts: string[] };
+        const frames = parts.map(() => {
+          const wav = silentWav();
+          const len = Buffer.alloc(4);
+          len.writeUInt32BE(wav.length);
+          return Buffer.concat([len, wav]);
+        });
+        return route.fulfill({ body: Buffer.concat(frames), contentType: "application/octet-stream" });
+      }
       case "/eve/v1/flamingo/tts-warm":
       case "/eve/v1/flamingo/speech-score":
         return json({ ok: true });
@@ -73,6 +84,43 @@ export async function mockApi(page: Page, progress: object = MEASURED) {
     }
   });
 }
+
+/** 10 ms of silence as a 16-bit mono WAV. */
+function silentWav() {
+  const samples = 160;
+  const b = Buffer.alloc(44 + samples * 2);
+  b.write("RIFF", 0);
+  b.writeUInt32LE(36 + samples * 2, 4);
+  b.write("WAVEfmt ", 8);
+  b.writeUInt32LE(16, 16);
+  b.writeUInt16LE(1, 20);
+  b.writeUInt16LE(1, 22);
+  b.writeUInt32LE(16000, 24);
+  b.writeUInt32LE(32000, 28);
+  b.writeUInt16LE(2, 32);
+  b.writeUInt16LE(16, 34);
+  b.write("data", 36);
+  b.writeUInt32LE(samples * 2, 40);
+  return b;
+}
+
+/**
+ * Flamingo's voice without speakers: every clip "plays" and ends at once, and the page counts
+ * them in `window.__plays`, so a test can check that something was said.
+ */
+export async function fakeSpeaker(page: Page) {
+  await page.addInitScript(() => {
+    const w = window as unknown as { __plays: number };
+    w.__plays = 0;
+    HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      w.__plays++;
+      setTimeout(() => this.dispatchEvent(new Event("ended")), 30);
+      return Promise.resolve();
+    };
+  });
+}
+
+export const plays = (page: Page) => page.evaluate(() => (window as unknown as { __plays: number }).__plays);
 
 /**
  * A fake speech recognizer that behaves like Chrome on Android: it shows the words as interim

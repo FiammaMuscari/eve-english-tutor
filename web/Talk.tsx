@@ -380,6 +380,10 @@ export function Talk({ active = true }: { active?: boolean }) {
   const handsFreeRef = useRef(handsFree);
   handsFreeRef.current = handsFree && active;
   const [showTr, setShowTr] = useSetting("showTranslation", false);
+  /** From the moment Flamingo starts a reply until it finishes saying it. */
+  const [replying, setReplying] = useState(false);
+  /** Opened by hand while Flamingo talks: stays open even then (until the next reply). */
+  const [trWanted, setTrWanted] = useState(false);
   const [topic, setTopic] = useSetting("topic", "");
   const [sessionTopic, setSessionTopic] = useState("");
   const [drill, setDrill] = useState<{ phrase: string; meaning?: string; tries: number } | null>(null);
@@ -437,6 +441,10 @@ export function Talk({ active = true }: { active?: boolean }) {
         : speaking
           ? "speaking"
           : "idle";
+  // A new reply: the translation steps aside again (see trOpen).
+  useEffect(() => {
+    if (mode === "thinking") setTrWanted(false);
+  }, [mode]);
 
   useEffect(() => {
     // Load Kokoro on the server while the learner picks a topic: the first line then plays at once.
@@ -499,11 +507,14 @@ export function Talk({ active = true }: { active?: boolean }) {
 
   // When Flamingo finishes a reply, read it aloud (and in practice, serve the next phrase).
   useEffect(() => {
+    if (agent.status === "busy") setReplying(true);
+    else if (prevStatus.current === "busy" && !(agent.status === "idle" && lastFlamingo && !retrying.current))
+      setReplying(false); // stopped or failed: nothing will be said
     if (prevStatus.current === "busy" && agent.status === "idle" && lastFlamingo && !retrying.current) {
       const myRound = round.current;
       void (async () => {
         if (practice) setFeedback(lastFlamingo.text);
-        await say(lastFlamingo.text);
+        await say(lastFlamingo.text).finally(() => setReplying(false));
         if (practice && !(await advanceDrill(myRound))) return; // a miss: you take it from here
         await autoListen(myRound);
       })();
@@ -616,6 +627,22 @@ export function Talk({ active = true }: { active?: boolean }) {
     if (!handsFreeRef.current || document.hidden || myRound !== round.current || listeningRef.current || starting.current)
       return;
     await toggleMic();
+  }
+
+  /**
+   * Practice, a miss: no reply from the model and no extra text, so the phrase stays where your
+   * eyes are. The colored words show what to fix; tapping them plays the whole phrase in
+   * Flamingo's voice, and the mic is yours when you're ready.
+   */
+  function missPhrase(heard: Heard) {
+    const current = drillRef.current;
+    if (current) setDrill({ ...current, tries: current.tries + 1 });
+    setFeedback(null);
+    void fetch("/eve/v1/flamingo/speech-score", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ clarity: heard.clarity, unclear: heard.unclear?.map((u) => u.word) ?? [] }),
+    }).catch(() => {});
   }
 
   /**
@@ -772,11 +799,10 @@ export function Talk({ active = true }: { active?: boolean }) {
       if (attempt) saveAttempt(heard.text, attempt);
       if (practice && attempt) {
         setPracticeAttempt(attempt);
-        if (attempt.score >= PASS) {
-          lastScore.current = null;
-          void passPhrase(myRound, heard, attempt);
-          return;
-        }
+        lastScore.current = null;
+        if (attempt.score >= PASS) void passPhrase(myRound, heard, attempt);
+        else missPhrase(heard);
+        return;
       }
       await send(withNotes(heard, attempt));
     } catch (err) {
@@ -941,6 +967,15 @@ export function Talk({ active = true }: { active?: boolean }) {
     );
   }
 
+  // While Flamingo thinks and says a reply (a clarification, a correction), the translation steps
+  // aside so your eyes go to the English; it comes back when Flamingo is done. Tapping ▸ opens it anyway.
+  const flamingoTalking = replying || mode === "thinking" || mode === "speaking";
+  const trOpen = showTr && (!flamingoTalking || trWanted);
+  const toggleTr = (open: boolean) => {
+    setShowTr(open);
+    setTrWanted(open);
+  };
+
   const myText = mode === "listening" || mode === "transcribing" ? live || "…" : "";
   const myAttempt = lastMine ? attempts.get(cleanText(lastMine.text)) : undefined;
   // In practice, show your attempt only while it's about the phrase on screen.
@@ -996,7 +1031,7 @@ export function Talk({ active = true }: { active?: boolean }) {
                     onClick={() => {
                       clearTimeout(reviewTimer.current); // you're reviewing: wait for "Siguiente"
                       setReviewHeld(true);
-                      openTip(w);
+                      void say(w);
                     }}
                   >
                     <SpeakerIcon />
@@ -1022,11 +1057,11 @@ export function Talk({ active = true }: { active?: boolean }) {
                   <span className="coach-note">{lastFlamingo.text.replace(PHRASE_RE, "").trim()}</span>
                   <span className="phrase">
                     {practice && drill?.meaning && <span className="meaning">{drill.meaning}</span>}
-                    <Translatable text={target} open={showTr} onToggle={setShowTr} />
+                    <Translatable text={target} open={trOpen} onToggle={toggleTr} />
                   </span>
                 </>
               ) : (
-                <Translatable text={lastFlamingo.text} open={showTr} onToggle={setShowTr} />
+                <Translatable text={lastFlamingo.text} open={trOpen} onToggle={toggleTr} />
               )}
             </span>
           )
@@ -1066,12 +1101,12 @@ export function Talk({ active = true }: { active?: boolean }) {
           lastMine && (
             <span key={lastMine.id} className="fade">
               {myAttempt ? (
-                <AttemptView attempt={myAttempt} onWord={openTip} />
+                <AttemptView attempt={myAttempt} onWord={() => void say(myAttempt.target)} />
               ) : (
                 <>
                   <Clarity text={lastMine.text} />
-                  <Translatable text={lastMine.text} open={showTr} onToggle={setShowTr}>
-                    <LearnerText text={lastMine.text} onWord={openTip} />
+                  <Translatable text={lastMine.text} open={trOpen} onToggle={toggleTr}>
+                    <LearnerText text={lastMine.text} onWord={() => void say(cleanText(lastMine.text))} />
                   </Translatable>
                 </>
               )}

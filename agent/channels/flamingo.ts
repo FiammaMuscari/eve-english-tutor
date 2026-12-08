@@ -169,7 +169,9 @@ export default defineChannel({
       const { clarity, unclear } = (await request.json()) as { clarity?: number; unclear?: string[] };
       const words = (unclear ?? []).map((w) => w.toLowerCase().replace(/[^a-z'-]/g, "")).filter((w) => w.length > 1);
       await updateData((data) => {
-        markPracticed(data); // passed practice phrases never reach the agent, but they count
+        // Pronunciation attempts never reach the agent, but they count: a practice day and XP.
+        markPracticed(data);
+        data.turns += 1;
         recordSpeech(data, typeof clarity === "number" ? clarity : null, words);
       });
       return Response.json({ ok: true });
