@@ -3,9 +3,11 @@
  * - "whisper": Whisper large-v3-turbo on this PC (private, offline), via /eve/v1/flamingo/stt.
  * - "browser": Chrome/Edge speech recognition (Google's cloud model, free, very good with
  *   accents, shows your words live while you talk).
- * Speaking: Kokoro on this PC via /eve/v1/flamingo/tts, falling back to the browser voice.
+ * Speaking: Kokoro on this PC via /eve/v1/flamingo/tts; when deployed, Kokoro inside the browser
+ * (browserVoice.ts) once its model is downloaded; otherwise the browser's own English voice.
  */
 
+import { browserVoiceReady, sentences, synthesize } from "./browserVoice";
 import { meterAudio, meterMic, meterStream, stopMeter } from "./meter";
 
 export type VoiceStatus = { stt: boolean; tts: boolean };
@@ -316,7 +318,69 @@ export async function speak(text: string, useLocal: boolean, onStart?: (metered:
   }
 }
 
+/**
+ * The nicest English voice this browser has. Browsers load their voice list asynchronously, and
+ * an utterance spoken before it arrives uses the system default voice: on a Spanish computer
+ * that's a Spanish voice reading English. So wait for the list (briefly), then rank the voices:
+ * neural US voices first (Edge's "Online (Natural)", Chrome's Google voices, Apple's premium
+ * ones), then any US voice, then any English voice.
+ */
+let chosenVoice: SpeechSynthesisVoice | null = null;
+async function englishVoice(): Promise<SpeechSynthesisVoice | null> {
+  if (chosenVoice) return chosenVoice;
+  let voices = speechSynthesis.getVoices();
+  if (!voices.length) {
+    await new Promise<void>((resolve) => {
+      const done = () => resolve();
+      speechSynthesis.addEventListener("voiceschanged", done, { once: true });
+      setTimeout(done, 1500);
+    });
+    voices = speechSynthesis.getVoices();
+  }
+  const english = voices.filter((v) => /^en[-_]/i.test(v.lang) || v.lang === "en");
+  if (!english.length) return null;
+  const us = (v: SpeechSynthesisVoice) => /^en[-_]us$/i.test(v.lang);
+  const rank = (v: SpeechSynthesisVoice) => {
+    let score = 0;
+    if (/natural|neural|premium|enhanced/i.test(v.name)) score += 8;
+    if (/\b(aria|jenny|ava|emma|andrew|brian|michelle|samantha|google us english)\b/i.test(v.name)) score += 4;
+    if (/google/i.test(v.name)) score += 2;
+    if (us(v)) score += 3;
+    if (v.localService === false) score += 1; // cloud voices tend to sound more natural
+    return score;
+  };
+  chosenVoice = english.sort((a, b) => rank(b) - rank(a))[0] ?? null;
+  return chosenVoice;
+}
+
+/** Plays one audio clip; resolves when it ends or is stopped. Feeds the orb's level meter. */
+async function playBlob(blob: Blob, onStart?: (metered: boolean) => void) {
+  const url = URL.createObjectURL(blob);
+  const audio = new Audio(url);
+  current = audio;
+  try {
+    meterAudio(audio);
+  } catch {
+    /* metering is cosmetic */
+  }
+  const ended = new Promise<void>((r) => {
+    audio.onended = () => r();
+    audio.onpause = () => r();
+  });
+  try {
+    await audio.play();
+    onStart?.(true);
+    await ended;
+  } finally {
+    stopMeter();
+    URL.revokeObjectURL(url);
+  }
+}
+
 async function speakNow(clean: string, useLocal: boolean, gen: number, onStart?: (metered: boolean) => void) {
+  const stopped = () => gen !== speechGen || micOpen; // stopped (or the mic opened) meanwhile
+
+  // 1. Kokoro on the local voice server.
   if (useLocal) {
     try {
       const res = await fetch("/eve/v1/flamingo/tts", {
@@ -326,36 +390,44 @@ async function speakNow(clean: string, useLocal: boolean, gen: number, onStart?:
       });
       if (!res.ok) throw new Error(await res.text());
       const blob = await res.blob();
-      if (gen !== speechGen || micOpen) return; // stopped (or the mic opened) while synthesizing
-      const audio = new Audio(URL.createObjectURL(blob));
-      current = audio;
-      try {
-        meterAudio(audio);
-      } catch {
-        /* metering is cosmetic */
-      }
-      const ended = new Promise<void>((r) => {
-        audio.onended = () => r();
-        audio.onpause = () => r();
-      });
-      await audio.play();
-      onStart?.(true);
-      await ended;
-      stopMeter();
+      if (stopped()) return;
+      await playBlob(blob, onStart);
       return;
     } catch (err) {
       console.warn("Local TTS failed, using the browser voice", err);
     }
   }
+
+  // 2. Kokoro inside the browser (deployed version), sentence by sentence: the next sentence is
+  //    synthesized while the current one plays, so long replies start quickly.
+  if (!useLocal && browserVoiceReady()) {
+    const parts = sentences(clean);
+    let started = false;
+    try {
+      let next = synthesize(parts[0]!);
+      for (let i = 0; i < parts.length; i++) {
+        const blob = await next;
+        if (i + 1 < parts.length) {
+          next = synthesize(parts[i + 1]!);
+          next.catch(() => {}); // handled on the next loop turn (or dropped if stopped)
+        }
+        if (stopped()) return;
+        await playBlob(blob, started ? undefined : onStart);
+        started = true;
+      }
+      return;
+    } catch (err) {
+      console.warn("Kokoro in the browser failed, using the browser voice", err);
+      if (started || stopped()) return;
+    }
+  }
+
+  // 3. The browser's own voice.
+  const voice = await englishVoice();
   if (gen !== speechGen || micOpen) return;
   const u = new SpeechSynthesisUtterance(clean);
-  u.lang = "en-US";
-  const voices = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
-  const preferred =
-    voices.find((v) => /natural|neural|online/i.test(v.name)) ??
-    voices.find((v) => /google us english|samantha|aria|jenny/i.test(v.name)) ??
-    voices[0];
-  if (preferred) u.voice = preferred;
+  u.lang = voice?.lang ?? "en-US";
+  if (voice) u.voice = voice;
   u.rate = 0.97;
   await new Promise<void>((resolve) => {
     u.onstart = () => onStart?.(false);

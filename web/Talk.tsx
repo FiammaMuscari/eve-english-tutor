@@ -16,6 +16,7 @@ import {
   type WordScore,
 } from "./voice";
 import { compare, grade, isEcho, norm, PASS, type Attempt } from "./practice";
+import { onBrowserVoice, warmUpBrowserVoice } from "./browserVoice";
 
 type Part = { type: string; text?: string; id?: string };
 type Msg = { id: string; role: string; parts: Part[] };
@@ -432,8 +433,16 @@ export function Talk({ active = true }: { active?: boolean }) {
           : "idle";
 
   useEffect(() => {
-    getVoiceStatus().then(setVoice);
+    getVoiceStatus().then((status) => {
+      setVoice(status);
+      // No voice server (the deployed app): download Kokoro into the browser in the background.
+      if (!status.tts) warmUpBrowserVoice();
+    });
   }, []);
+
+  // While Kokoro downloads into the browser, show how far along it is (the browser voice speaks meanwhile).
+  const [voicePrep, setVoicePrep] = useState<number | null>(null);
+  useEffect(() => onBrowserVoice((state, pct) => setVoicePrep(state === "loading" ? (pct ?? 0) : null)), []);
 
   // Prefetch the translation of each new Flamingo line so the ▸ opens instantly.
   useEffect(() => {
@@ -784,6 +793,12 @@ export function Talk({ active = true }: { active?: boolean }) {
         <CapybaraArt className="deco deco-capy" />
         <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" hint />
         <p className="tap">Elige un tema y haz clic en Flamingo</p>
+        {voicePrep !== null && (
+          <p className="voice-prep" role="status">
+            <span className="voice-prep-bar" style={{ ["--pct" as string]: `${voicePrep}%` }} />
+            Preparando la voz de Flamingo… {voicePrep}%
+          </p>
+        )}
         <div className="topics" aria-label="Temas">
           {TOPICS.map((t) => (
             <button

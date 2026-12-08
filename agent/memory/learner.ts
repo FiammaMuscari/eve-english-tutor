@@ -10,8 +10,8 @@ import {
 import { dataDir } from "../lib/store";
 
 /**
- * Keeps the memory document on local disk, so Flamingo remembers the learner after
- * `eve dev` restarts (eve's default dev backend is in-memory only).
+ * Keeps the memory document on disk next to the progress data, so it works for free everywhere
+ * (eve's default dev backend is in-memory only, and its Vercel default needs a Blob store).
  */
 function localDiskBackend(): MemoryDocumentBackend {
   const fileFor = (key: string) =>
@@ -48,8 +48,10 @@ export default defineMemory({
   description:
     "Remember stable facts about the learner: name, English level, goals, interests, " +
     "recurring mistakes to practice and what was talked about in past sessions.",
-  // On Vercel, fileMemory() picks Vercel Blob automatically; locally we use the disk.
-  provider: fileMemory(process.env.VERCEL ? {} : { backend: localDiskBackend() }),
+  // Same place as the progress data (agent/lib/store.ts): .data/ locally, /tmp on Vercel.
+  // On Vercel that resets when an instance restarts; for durable memory, set up Vercel Blob
+  // (`eve integration setup file-memory`) and drop the backend here.
+  provider: fileMemory({ backend: localDiskBackend() }),
   // Personal tutor: one learner, so one shared memory (also reachable from schedules).
   scope: "learner",
 });

@@ -22,10 +22,12 @@
   "dependencies": {
     "@ai-sdk/google": "^4.0.133",
     "@ai-sdk/openai-compatible": "^3.0.100",
+    "@huggingface/transformers": "^3.8.1",
     "@vercel/connect": "2.9.2",
     "@vitejs/plugin-react": "^6.3.1",
     "ai": "^7.0.172",
     "eve": "^1.9.0",
+    "kokoro-js": "^1.2.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "vite": "^8.4.1",
