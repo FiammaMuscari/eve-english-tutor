@@ -133,6 +133,25 @@ test("after Flamingo speaks the mic opens by itself, waits for a voice, and can 
   await expect(page.getByText(/Habla cuando quieras/)).toBeVisible();
 });
 
+test("leaving Pronunciar after trying a phrase counts the session", async ({ page }) => {
+  await mockApi(page);
+  await quiet(page);
+  await fakeMic(page, "Good morning");
+  const ended: { topic: string; turns: number }[] = [];
+  await page.route("**/eve/v1/flamingo/session-end", async (route) => {
+    ended.push(route.request().postDataJSON());
+    await route.fulfill({ json: { saved: true } });
+  });
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await expect(page.locator(".attempt")).toBeVisible({ timeout: 15_000 });
+  await page.locator(".dock").getByText("Nueva").click();
+  await expect.poll(() => ended.length).toBe(1);
+  expect(ended[0]).toMatchObject({ topic: "pronunciation" });
+  expect(ended[0]!.turns).toBeGreaterThanOrEqual(1);
+});
+
 test("the bottom menu stays on screen, even with a panel open", async ({ page }) => {
   await mockApi(page);
   await quiet(page);

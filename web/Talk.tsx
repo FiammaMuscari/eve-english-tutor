@@ -535,7 +535,7 @@ export function Talk({ active = true }: { active?: boolean }) {
 
   // Topic chats (Charla, Trabajo, Viajes, Comida): "Siguiente" shows the solution and the next
   // exercise, by tap or after a minute. The minute only runs while the exercise just sits there.
-  const topicChat = !!sessionTopic && !practice;
+  const topicChat = !practice; // every chat, Libre too: the same buttons everywhere
   const translating = useTranslating();
   const nextLeftRef = useRef(NEXT_MS);
   const [nextLeft, setNextLeft] = useState(NEXT_MS);
@@ -665,6 +665,7 @@ export function Talk({ active = true }: { active?: boolean }) {
     if (!text.trim() || agent.status === "resuming") return;
     lastSent.current = text.trim();
     setError(null);
+    if (session.current && !START_RE.test(text.trim()) && !NEXT_RE.test(text.trim())) session.current.turns++;
     try {
       await agent.send(text.trim());
     } catch (err) {
@@ -681,6 +682,7 @@ export function Talk({ active = true }: { active?: boolean }) {
   function begin(chosen = topic) {
     audioContext(); // unlock audio on this tap so Flamingo can speak
     const myRound = ++round.current;
+    startSession(chosen);
     setSessionTopic(chosen);
     setDrill(null);
     setFeedback(null);
@@ -695,7 +697,38 @@ export function Talk({ active = true }: { active?: boolean }) {
   }
 
   /** Stop everything from the current round (voice, pending steps) and clear the chat. */
+  /**
+   * This session, as the app sees it: when it started and how many times you spoke. Leaving it
+   * (Nueva, another topic, closing the app) tells the server, so it counts in your progress even
+   * without a goodbye to Flamingo.
+   */
+  const session = useRef<{ id: string; topic: string; turns: number; startedAt: string } | null>(null);
+  function startSession(topic: string) {
+    const id = crypto.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    session.current = { id, topic, turns: 0, startedAt: new Date().toISOString() };
+  }
+  function endSession(closing = false) {
+    const s = session.current;
+    session.current = null;
+    if (!s?.turns) return;
+    const body = JSON.stringify(s);
+    const url = "/eve/v1/flamingo/session-end";
+    // Closing the page: a beacon outlives it. Otherwise a plain (keepalive) request.
+    if (closing && navigator.sendBeacon?.(url, new Blob([body], { type: "application/json" }))) return;
+    void fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body, keepalive: true }).catch(() => {});
+  }
+  useEffect(() => {
+    const leave = () => {
+      const s = session.current;
+      endSession(true);
+      if (s) startSession(s.topic); // back from the background: talking again is a new session
+    };
+    window.addEventListener("pagehide", leave);
+    return () => window.removeEventListener("pagehide", leave);
+  }, []);
+
   function reset() {
+    endSession();
     round.current++;
     reviewDone.current?.();
     stopSpeaking();
@@ -959,6 +992,7 @@ export function Talk({ active = true }: { active?: boolean }) {
       const attempt = target ? compare(target, heard) : undefined;
       if (attempt) saveAttempt(heard.text, attempt);
       if (practice && attempt) {
+        if (session.current) session.current.turns++;
         setPracticeAttempt(attempt);
         if (attempt.score >= PASS) void passPhrase(myRound, heard, attempt);
         else missPhrase(heard);
@@ -1320,7 +1354,7 @@ export function Talk({ active = true }: { active?: boolean }) {
             <SkipIcon />
             <small>Siguiente</small>
           </button>
-        ) : topicChat ? (
+        ) : (
           <button
             className="icon t-gold next"
             onClick={goNext}
@@ -1338,11 +1372,6 @@ export function Talk({ active = true }: { active?: boolean }) {
               )}
             </span>
             <small>Siguiente</small>
-          </button>
-        ) : (
-          <button className={`icon t-gold ${panel === "type" ? "on" : ""}`} onClick={() => setPanel(panel === "type" ? "none" : "type")}>
-            <TypeIcon />
-            <small>Escribir</small>
           </button>
         )}
         <button

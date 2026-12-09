@@ -1,6 +1,6 @@
 import { defineChannel, GET, POST } from "eve/channels";
 import { spanishMarks } from "../lib/spanish";
-import { markPracticed, progressSummary, readData, recordSpeech, today, updateData } from "../lib/store";
+import { markPracticed, progressSummary, readData, recordSessionEnd, recordSpeech, today, updateData } from "../lib/store";
 import { clampSpeed, isVoiceId, loadKokoro, synthesizeWav } from "../lib/tts";
 
 /**
@@ -161,6 +161,21 @@ export default defineChannel({
       const { pickPhrase } = await import("../lib/phrases");
       const p = progressSummary(await readData());
       return Response.json(pickPhrase({ cefr: p.cefr, hardWords: p.hardWords.map((w) => w.word), recent }));
+    }),
+
+    // The learner left a session (Nueva, another topic, or closed the app: sent as a beacon).
+    // Body: { id, topic, turns, startedAt }. It counts once, and not on top of Flamingo's recap.
+    POST("/eve/v1/flamingo/session-end", async (request) => {
+      const body = (await request.json().catch(() => ({}))) as Record<string, unknown>;
+      const end = {
+        id: String(body.id ?? "").slice(0, 64),
+        topic: String(body.topic ?? "").slice(0, 40),
+        turns: Number(body.turns) || 0,
+        startedAt: String(body.startedAt ?? ""),
+      };
+      if (!end.startedAt || Number.isNaN(Date.parse(end.startedAt))) return Response.json({ saved: false }, { status: 400 });
+      const saved = await updateData((data) => recordSessionEnd(data, end));
+      return Response.json({ saved });
     }),
 
     // Pronunciation scores that arrive after the message was already sent (Whisper runs in the

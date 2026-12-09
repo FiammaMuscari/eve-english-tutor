@@ -196,7 +196,11 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
     const recent = p.recentMistakes.slice(-3).map((m) => `"${m.original}" → "${m.correction}"`);
     if (recent.length) lines.push(`- Recent corrections: ${recent.join("; ")}.`);
     if (p.lastSession)
-      lines.push(`- Last session: talked about ${p.lastSession.topic}; to practice: ${p.lastSession.toPractice}.`);
+      lines.push(
+        p.lastSession.toPractice
+          ? `- Last session: talked about ${p.lastSession.topic}; to practice: ${p.lastSession.toPractice}.`
+          : `- Last session: ${p.lastSession.topic}.`,
+      );
   }
   if (p.hardWords.length)
     lines.push(

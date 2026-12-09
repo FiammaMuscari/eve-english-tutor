@@ -44,6 +44,43 @@ export interface SessionSummary {
   toPractice: string;
   newExpression: string;
   estimatedLevel?: string;
+  /** Recorded by the app when the learner left (Nueva, another topic, closing): no recap from Flamingo. */
+  auto?: boolean;
+  /** Turns spoken in it (app-recorded sessions). */
+  turns?: number;
+}
+
+/** What each app topic id means, in English, for the session list. */
+const TOPIC_NAMES: Record<string, string> = {
+  "": "a free chat",
+  pronunciation: "pronunciation practice",
+  "small-talk": "small talk",
+  work: "English at work",
+  travel: "travel",
+  restaurant: "food and restaurants",
+};
+
+/**
+ * The learner left a session (the app tells us): it counts as one, unless Flamingo already saved
+ * its recap for it (a goodbye) or the app sent this one before. Sessions with nothing said don't count.
+ */
+export function recordSessionEnd(
+  data: FlamingoData,
+  end: { id: string; topic: string; turns: number; startedAt: string },
+): boolean {
+  if (!end.id || end.turns < 1) return false;
+  if (data.sessions.some((s) => s.id === end.id || s.at >= end.startedAt)) return false;
+  data.sessions.push({
+    id: end.id,
+    at: new Date().toISOString(),
+    topic: TOPIC_NAMES[end.topic] ?? end.topic,
+    didWell: "",
+    toPractice: "",
+    newExpression: "",
+    auto: true,
+    turns: Math.round(end.turns),
+  });
+  return true;
 }
 
 export interface DailyChallenge {

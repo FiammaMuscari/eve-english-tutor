@@ -8,6 +8,7 @@ import {
   markPracticed,
   progressSummary,
   readData,
+  recordSessionEnd,
   recordSpeech,
   streak,
   today,
@@ -128,5 +129,36 @@ describe("pronunciation stats and summary", () => {
     expect(s.topCategories[0]).toEqual({ category: "verb-tense", count: 2 });
     expect(s.clarity).toBe(80);
     expect(progressSummary({ ...d, clarity: [] }).clarity).toBeNull();
+  });
+});
+
+describe("sessions the app records when you leave", () => {
+  const end = (over: object = {}) => ({ id: "s1", topic: "travel", turns: 3, startedAt: "2026-01-01T10:00:00.000Z", ...over });
+  it("counts a session you spoke in, once", async () => {
+    const d = await fresh();
+    d.sessions = [];
+    expect(recordSessionEnd(d, end())).toBe(true);
+    expect(recordSessionEnd(d, end())).toBe(false); // the same one sent twice
+    expect(d.sessions).toHaveLength(1);
+    expect(d.sessions[0]).toMatchObject({ topic: "travel", auto: true, turns: 3 });
+    expect(levelOf(d).xp).toBeGreaterThanOrEqual(20);
+  });
+  it("skips sessions with nothing said", async () => {
+    const d = await fresh();
+    d.sessions = [];
+    expect(recordSessionEnd(d, end({ turns: 0 }))).toBe(false);
+    expect(d.sessions).toHaveLength(0);
+  });
+  it("doesn't add one on top of Flamingo's goodbye recap", async () => {
+    const d = await fresh();
+    d.sessions = [{ id: "x", at: "2026-01-01T10:05:00.000Z", topic: "travel", didWell: "a", toPractice: "b", newExpression: "c" }];
+    expect(recordSessionEnd(d, end())).toBe(false);
+    expect(recordSessionEnd(d, end({ id: "s2", startedAt: "2026-01-01T11:00:00.000Z" }))).toBe(true);
+  });
+  it("names the topic in words", async () => {
+    const d = await fresh();
+    d.sessions = [];
+    recordSessionEnd(d, end({ topic: "pronunciation" }));
+    expect(d.sessions[0]!.topic).toBe("pronunciation practice");
   });
 });
