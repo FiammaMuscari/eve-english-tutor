@@ -870,7 +870,7 @@ export function Talk({ active = true }: { active?: boolean }) {
     try {
       // Chatting: send the instant transcript now, Whisper colors it in when ready.
       // Practicing a phrase: wait for Whisper's per-word scores (English only, so it's faster).
-      const heard = await listener.current?.stop(target ? { language: "en" } : { fast: !review });
+      const heard = await listener.current?.stop(target ? { language: "en", target } : { fast: !review });
       if (!heard) {
         setNote("No te escuché bien. Toca el micrófono y repítelo.");
         return;

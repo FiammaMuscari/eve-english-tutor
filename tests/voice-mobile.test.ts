@@ -50,6 +50,21 @@ describe("what the recognizer heard", () => {
     expect(t.clarity).toBeCloseTo(0.8);
   });
 
+  it("practice keeps the reading closest to the phrase; chat keeps the recognizer's first guess", () => {
+    const t = new Transcript();
+    const alts = Object.assign(
+      [
+        { transcript: "I have for brothers", confidence: 0.7 },
+        { transcript: "I have four brothers", confidence: 0 },
+      ],
+      { isFinal: true },
+    );
+    t.result([alts]);
+    t.end();
+    expect(t.text).toBe("I have for brothers");
+    expect(t.textFor("I have four brothers.")).toBe("I have four brothers");
+  });
+
   it("doesn't count a phrase twice when it turns final", () => {
     const t = new Transcript();
     t.result([res("good morning", false)]);

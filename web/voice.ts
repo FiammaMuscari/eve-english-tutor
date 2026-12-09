@@ -48,6 +48,8 @@ export type StopOptions = {
   fast?: boolean;
   /** Known language ("en" in pronunciation practice): Whisper skips detection, faster. */
   language?: "en";
+  /** The phrase being practiced: of the recognizer's readings, keep the closest to it. */
+  target?: string;
 };
 
 export type WordScore = { word: string; probability: number };
@@ -255,7 +257,7 @@ function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (me
     // below) gives clean text there.
     rec.continuous = !isMobile;
     rec.interimResults = true;
-    rec.maxAlternatives = 1;
+    rec.maxAlternatives = 3; // practice keeps the reading closest to the phrase (transcript.ts)
     rec.onresult = (e) => {
       heard.result(e.results);
       onInterim(heard.text);
@@ -286,13 +288,13 @@ function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (me
       stopMeter();
       rec.abort();
     },
-    async stop() {
+    async stop(options: StopOptions = {}) {
       stopping = true;
       stopMeter();
       rec.stop();
       // Android sometimes never fires onend after stop(): don't wait forever for it.
       await Promise.race([ended, sleep(1500)]);
-      const text = heard.text;
+      const text = options.target ? heard.textFor(options.target) : heard.text;
       if (error && !text) throw new Error(recognitionMessage(error));
       if (!text) return null;
       return { text, clarity: heard.clarity };
