@@ -17,7 +17,8 @@ export function sentences(text: string, cutFirst = true) {
     else out.push(s);
   }
   const first = out[0];
-  const cut = cutFirst && first && first.length > 45 ? /^(.{12,60}?[,;:])\s+(.+)$/s.exec(first) : null;
+  // A first clip of a few words starts the voice sooner ("Oh nice, a dog!" → "Oh nice," first).
+  const cut = cutFirst && first && first.length > 30 ? /^(.{8,45}?[,;:])\s+(.+)$/s.exec(first) : null;
   if (cut) out.splice(0, 1, cut[1]!, cut[2]!);
   for (let i = 1; i < out.length; i++) {
     const s = out[i]!;

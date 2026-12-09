@@ -423,37 +423,51 @@ export function speakLive(useServer: boolean, onStart?: (metered: boolean) => vo
   };
 }
 
-/** Clips for parts that arrive over time: fetched one after another, ahead of playback. */
+/**
+ * Clips for parts that arrive over time. Every part already in goes to the server in ONE streamed
+ * request (the same warm server makes them one after another); parts that arrive later go in the
+ * next request. Playback runs in order, as each clip is ready.
+ */
 async function speakParts(source: AsyncIterable<string>, useServer: boolean, gen: number, onStart?: (metered: boolean) => void) {
   const stopped = () => gen !== speechGen || micOpen;
   const sound: Sound = getSound();
   const halt = new AbortController();
-  type Clip = { text: string; blob: Promise<Blob | null> };
+  type Clip = { text: string; blob: Promise<Blob | null>; resolve: (b: Blob | null) => void };
   const ready: Clip[] = [];
+  let requested = 0;
+  let fetching = false;
   let more = null as (() => void) | null;
   let finished = false;
   let serverOk = useServer && sound.quality === "natural";
-  // Producer: each part's clip, made in order (one request at a time keeps the server's CPU on
-  // the next clip, not on several at once).
+  const fetchMore = async () => {
+    if (fetching) return;
+    fetching = true;
+    try {
+      while (requested < ready.length && !stopped()) {
+        const batch = ready.slice(requested);
+        requested = ready.length;
+        let i = 0;
+        if (serverOk)
+          try {
+            for await (const b of serverClips(batch.map((c) => c.text), sound, halt.signal)) batch[i++]!.resolve(b);
+          } catch (err) {
+            if (!stopped()) console.warn("Kokoro didn't answer in time; the device voice says the rest", err);
+            serverOk = false;
+          }
+        batch.slice(i).forEach((c) => c.resolve(null));
+      }
+    } finally {
+      fetching = false;
+    }
+  };
   void (async () => {
-    let previous: Promise<unknown> = Promise.resolve();
     for await (const text of source) {
       if (stopped()) break;
-      const after = previous;
-      const blob = (async () => {
-        await after;
-        if (!serverOk || stopped()) return null;
-        try {
-          for await (const b of serverClips([text], sound, halt.signal)) return b;
-        } catch (err) {
-          if (!stopped()) console.warn("Kokoro didn't answer in time; the device voice says the rest", err);
-          serverOk = false;
-        }
-        return null;
-      })();
-      previous = blob;
-      ready.push({ text, blob });
+      let resolve!: (b: Blob | null) => void;
+      const blob = new Promise<Blob | null>((r) => (resolve = r));
+      ready.push({ text, blob, resolve });
       more?.();
+      void fetchMore();
     }
     finished = true;
     more?.();
@@ -472,6 +486,7 @@ async function speakParts(source: AsyncIterable<string>, useServer: boolean, gen
     }
   } finally {
     halt.abort();
+    ready.forEach((c) => c.resolve(null)); // a stop: nothing waits on a clip that won't come
   }
 }
 

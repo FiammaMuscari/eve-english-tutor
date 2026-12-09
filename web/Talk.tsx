@@ -703,6 +703,7 @@ export function Talk({ active = true }: { active?: boolean }) {
     if (!text.trim() || agent.status === "resuming") return;
     lastSent.current = text.trim();
     setError(null);
+    warmUpVoice(); // while the model thinks, the voice gets ready for its reply
     if (session.current && !START_RE.test(text.trim()) && !NEXT_RE.test(text.trim())) session.current.turns++;
     try {
       await agent.send(text.trim());
