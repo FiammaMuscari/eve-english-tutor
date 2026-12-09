@@ -10,6 +10,11 @@ const LABELS: Record<string, string> = {
   "spanish-calque": "literal translations from Spanish",
   "word-choice": "word choice",
   "word-order": "word order",
+  grammar: "grammar",
+  preposition: "prepositions",
+  article: "articles (a, an, the)",
+  pronunciation: "pronunciation",
+  other: "other details",
 };
 
 /** How Flamingo should speak at each CEFR level. */
@@ -19,6 +24,7 @@ const STYLE: Record<string, string> = {
   B1: "Everyday natural English: mix tenses, some phrasal verbs, ask why/how questions.",
   B2: "Natural fluent English: idioms, conditionals, opinions, follow-up debates.",
   C1: "Rich, native-like English: nuance, humor, advanced vocabulary and idioms.",
+  C2: "Fully native: subtle register shifts, wordplay, rare idioms, abstract and complex topics at native speed.",
 };
 
 /** Openings rotate through these, so a small model can't fall back to the same "Hey <name>!". */
@@ -57,7 +63,8 @@ export default defineDynamic(async (ctx) => {
   const said = ctx.turn.input.map((part) => (part.kind === "text" ? part.text : "")).join(" ").trim();
   const kind: TurnKind = isStart(said) ? "opening" : isNext(said) ? "next" : /target "/.test(said) ? "practice" : "chat";
   const session = sessionInfo(ctx.view);
-  const scene = kind === "practice" ? "pronunciation" : session.scene;
+  // A `Say:` attempt in a topic chat stays in that topic: feedback on the phrase, then the scene goes on.
+  const scene = session.scene;
   const content = await ctx.memo(`learner-progress:${ctx.turn.id}`, async () =>
     [await buildContent(kind, scene, session.turns), scene && sceneNotes(scene)].filter(Boolean).join("\n\n"),
   );
@@ -76,7 +83,7 @@ function sessionInfo(view: Parameters<typeof deliveries>[0]): { scene: SceneName
       const topic = startTopic(text);
       return { scene: isScene(topic) ? topic : null, turns };
     }
-    if (text) turns++;
+    if (text && !isNext(text)) turns++; // "Siguiente" says nothing: it isn't a turn on the topic
   }
   return { scene: null, turns };
 }
@@ -87,22 +94,23 @@ const TOPIC: Record<SceneName, string> = {
   "job-interview": "a job interview: their experience, strengths, goals and tough questions",
   "making-friends": "making friends: meeting people, parties, a new coworker, plans together",
   pronunciation: "pronunciation practice",
-  restaurant: "food and restaurants: ordering, tastes, favorite places, cooking",
+  restaurant: "food at a restaurant or café: ordering, tastes, special requests, the bill",
   shopping: "shopping: clothes, sizes, prices, returns, asking for help",
   "small-talk": "everyday small talk: weekend, hobbies, series, plans",
   travel: "travel: trips, airports, hotels, directions, problems abroad, dream places",
   work: "work: their job, meetings, colleagues, projects, emails and calls",
 };
 
-/** How far into the topic to go, by how long you've been talking about it. */
 /** Every chat turn: a clear sentence can still be wrong, and the fix comes before the move. */
 export const FIX_FIRST =
   "- Before your move: if their last message has a mistake (word order, tense, a Spanish-style phrase), " +
   'start with a one-sentence fix that gives the natural version ("Quick fix: I don\'t like mountains that much."), ' +
   "then do your move. Their message being clear is no reason to skip it.";
 
+/** How far into the topic to go, by how long you've been talking about it. */
 export function depth(turns: number) {
-  if (turns <= 2) return "warm up: concrete, easy questions about their own life and this topic (what, where, when, who with)";
+  if (turns <= 2)
+    return "warm up: concrete, easy lines (in a role-play, the simple first steps of the scene; otherwise what, where, when, who with)";
   if (turns <= 5) return "go deeper: ask for details, a real story or example from their life, how it felt and why";
   return (
     'go deep: opinions, comparisons, "what would you do if…" hypotheticals, a small role-play or a friendly debate, ' +
@@ -156,16 +164,21 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
   }
   if (kind === "next") {
     lines.push(
-      "- THE LEARNER TAPPED NEXT: they want to move on without answering. Never skip an exercise without its " +
-        'solution: first, in ONE short sentence, show how they could have answered your last question or task, at ' +
-        'their level ("You could say: …"). Then give the next exercise on the same topic, one step deeper: ONE ' +
-        "question or tiny task. Nothing else: no correction (they said nothing), no Say:, no tip.",
+      "- THE LEARNER TAPPED NEXT: they want to move on without answering. Never move on without a sample " +
+        'answer: first, in ONE short sentence, show how they could have answered your last line, at their level ' +
+        '("You could say: …"). Then the next line on the same topic (in a role-play, the next step of the scene, ' +
+        "in character), one step deeper: ONE question or tiny task. Nothing else: no correction (they said " +
+        "nothing), no Say:, no tip.",
     );
     if (scene && scene !== "pronunciation") lines.push(`- The topic of this chat: ${TOPIC[scene]}.`);
     return lines.join("\n");
   }
   if (kind === "practice") {
-    lines.push("- THIS TURN IS A PRACTICE ATTEMPT: give feedback on the target phrase only, as the pronunciation rules say.");
+    lines.push(
+      "- THIS TURN IS AN ATTEMPT AT YOUR Say: PHRASE: one short sentence of feedback on that phrase only " +
+        "(celebrate, or the one word to fix and how). Then carry on the chat with ONE question" +
+        (scene && scene !== "pronunciation" ? ` (still on the topic: ${TOPIC[scene]}; in a role-play, stay in character).` : "."),
+    );
     return lines.join("\n");
   }
 
@@ -215,7 +228,7 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
       "ask a sharp follow-up about one specific detail they just mentioned",
       "share a short opinion or a two-sentence story of your own about this topic, then ask theirs",
       "use one useful expression for this topic naturally in your sentence (no drill, no Say:), then ask a question that invites them to use it too",
-      "set up a tiny real-life situation from this topic and play your part in it, so they answer in character",
+      "set up a tiny real-life situation from this topic and play your part in it, so they answer in character (in a role-play, move the scene one step on)",
       "ask a why or how question that makes them explain or give an example",
     ];
     lines.push(

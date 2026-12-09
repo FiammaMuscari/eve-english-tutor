@@ -130,3 +130,33 @@ describe("the literal ear runs words together", () => {
     expect(grade(b.marks[3]!)).not.toBe("good");
   });
 });
+
+describe("compare: said right, written another way", () => {
+  const plain = (text: string) => ({ text });
+  it("accepts spoken reductions written out", () => {
+    expect(compare("I dunno, maybe later.", plain("I don't know maybe later")).score).toBeGreaterThan(0.8);
+    expect(compare("I don't know.", plain("I dunno")).score).toBeGreaterThan(0.8);
+    expect(compare("I'm gonna grab a coffee.", plain("I'm going to grab a coffee")).score).toBeGreaterThan(0.8);
+    expect(compare("Wanna come?", plain("want to come")).score).toBeGreaterThan(0.8);
+  });
+  it("accepts contractions written in full", () => {
+    expect(compare("Where'd you go?", plain("where did you go")).score).toBeGreaterThan(0.8);
+    expect(compare("Where'd you go?", plain("where'd you go")).score).toBeGreaterThan(0.8);
+    expect(compare("I can't wait.", plain("I cannot wait")).score).toBeGreaterThan(0.8);
+    expect(compare("She'll be fine.", plain("she will be fine")).score).toBeGreaterThan(0.8);
+  });
+  it("treats sound-alikes as the same word", () => {
+    expect(compare("I need two tickets.", plain("I need to tickets")).score).toBeGreaterThan(0.8);
+    expect(compare("Right here.", plain("write hear")).score).toBeGreaterThan(0.8);
+    expect(compare("It's for you.", plain("its four you")).score).toBeGreaterThan(0.8);
+  });
+  it("reads numbers either way", () => {
+    expect(compare("I'm twenty-one.", plain("I'm 21")).score).toBeGreaterThan(0.8);
+    expect(compare("See you at three o'clock.", plain("see you at 3 oclock")).score).toBeGreaterThan(0.8);
+    expect(compare("It costs 5 dollars.", plain("it costs five dollars")).score).toBeGreaterThan(0.8);
+  });
+  it("still catches a wrong word", () => {
+    expect(compare("I need two tickets.", plain("I need the tickets")).marks[2]).toBeNull();
+    expect(compare("Where'd you go?", plain("we do go")).score).toBeLessThan(PASS);
+  });
+});

@@ -58,7 +58,7 @@ mistakes: they are questions like "how do you say...". If the English was correc
 vocab: only expressions the TUTOR explicitly taught as an answer or a correction (for example after
 "how do you say..."). Not every phrase the tutor used. The meaning MUST be written in neutral Spanish (no regional slang).
 
-level: the CEFR level (A1-C1) the learner's English shows in THIS turn: range of vocabulary, grammar
+level: the CEFR level (A1-C2) the learner's English shows in THIS turn: range of vocabulary, grammar
 control, sentence length and linking. Judge only what is there; a short answer to a simple question is
 not evidence of a low level: say "unclear" then.
 

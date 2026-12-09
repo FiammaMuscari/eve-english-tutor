@@ -51,7 +51,7 @@ export const PHRASES: Phrase[] = [
   { text: "You need to touch grass, my friend.", level: "C", kind: "slang", meaning: "touch grass = desconéctate de internet y sal" },
   { text: "That outfit is giving main character energy.", level: "C", kind: "slang", meaning: "main character energy = actitud de protagonista" },
   { text: "He chewed with his mouth open, instant ick.", level: "C", kind: "slang", meaning: "the ick = algo que te quita las ganas de golpe" },
-  { text: "Bet, see you there.", level: "B", kind: "slang", meaning: "bet = dale, de acuerdo" },
+  { text: "Bet, see you there.", level: "B", kind: "slang", meaning: "bet = listo, de acuerdo" },
   { text: "She absolutely ate that presentation.", level: "C", kind: "slang", meaning: "ate = lo hizo increíble" },
   { text: "This weather hits different in the morning.", level: "B", kind: "slang", meaning: "hits different = se siente especial" },
   { text: "I'm not gonna lie, I was shook.", level: "C", kind: "slang", meaning: "shook = impactado, en shock" },
@@ -69,7 +69,7 @@ export const PHRASES: Phrase[] = [
   { text: "Break a leg tomorrow!", level: "B", kind: "idiom", meaning: "¡mucha suerte mañana!" },
   { text: "We're on the same page.", level: "B", kind: "idiom", meaning: "estamos de acuerdo, pensamos igual" },
   { text: "Let's touch base next week.", level: "C", kind: "idiom", meaning: "hablemos la semana que viene" },
-  { text: "I'm swamped with work right now.", level: "C", kind: "idiom", meaning: "estoy tapado de trabajo" },
+  { text: "I'm swamped with work right now.", level: "C", kind: "idiom", meaning: "tengo muchísimo trabajo" },
   // Sound drills (fun, short)
   { text: "Three thin thinkers thinking thick thoughts.", level: "C", kind: "twister" },
   { text: "Very well, I'll visit the village.", level: "B", kind: "twister" },
@@ -83,7 +83,7 @@ export const PHRASES: Phrase[] = [
   { text: "Red lorry, yellow lorry.", level: "C", kind: "twister" },
 ];
 
-const LEVELS = { A1: ["A"], A2: ["A", "B"], B1: ["A", "B"], B2: ["B", "C"], C1: ["B", "C"] } as const;
+const LEVELS = { A1: ["A"], A2: ["A", "B"], B1: ["A", "B"], B2: ["B", "C"], C1: ["B", "C"], C2: ["C"] } as const;
 
 /** The sound groups a phrase exercises (the first words of each sound tip). */
 const soundsOf = (text: string) =>

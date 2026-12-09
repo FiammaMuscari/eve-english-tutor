@@ -70,17 +70,162 @@ export function spellOut(word: string): string[] {
   return [word];
 }
 
-const spelled = (words: WordScore[]) => words.flatMap((w) => spellOut(w.word).map((word) => ({ ...w, word })));
+
 
 /** The phrase's words as they're said (digits spelled out), as they appear in an Attempt. */
 export const phraseWords = (target: string) =>
-  target
-    .split(/\s+/)
+  splitWords(target)
     .flatMap((x) => spellOut(x))
     .filter((x) => norm(x));
 
+/** Words of a sentence; "twenty-one" and "well-known" count as their parts, like speech writes them. */
+const splitWords = (text: string) => text.split(/\s+|(?<=\p{L})-(?=\p{L})/u).filter(Boolean);
+
+
+// ---------- Same words, written another way ----------
+// Speech recognition writes what it thinks you meant: "dunno" comes out as "don't know", "where'd"
+// as "where did", "two" as "to". Said right, written differently: none of that counts as a mistake.
+
+/** Spoken reductions and their full forms (each line: the ways to write the same thing). */
+const SAME_FORMS = [
+  "dunno|don't know|do not know|donno",
+  "gonna|going to",
+  "wanna|want to",
+  "gotta|got to|have got to",
+  "hafta|have to",
+  "kinda|kind of",
+  "sorta|sort of",
+  "lotta|lot of",
+  "outta|out of",
+  "lemme|let me",
+  "gimme|give me",
+  "gotcha|got you",
+  "whatcha|what are you|what do you",
+  "betcha|bet you",
+  "ya|you",
+  "y'all|you all",
+  "'cause|cause|cuz|cos|because",
+  "'em|them",
+  "c'mon|come on",
+  "ok|okay",
+  "alright|all right",
+  "can't|cannot|can not",
+  "won't|will not",
+  "shan't|shall not",
+  "ain't|am not|is not|are not",
+  "o'clock|oclock|o clock",
+  "a lot|alot",
+  "till|until|til",
+];
+
+/** Words that sound the same: the recognizer picks one at random. */
+const HOMOPHONES = [
+  "to too two", "for four fore", "there their they're", "right write", "one won", "eight ate",
+  "no know", "by buy bye", "here hear", "see sea", "be bee", "i eye", "our hour", "weather whether",
+  "its it's", "your you're", "whose who's", "where wear ware", "wood would", "new knew", "not knot",
+  "meet meat", "week weak", "pair pear", "peace piece", "sun son", "flower flour", "male mail",
+  "sail sale", "tail tale", "road rode", "made maid", "plain plane", "break brake", "steal steel",
+  "allowed aloud", "cell sell", "deer dear", "hole whole", "hi high", "way weigh", "wait weight",
+  "red read", "blue blew", "through threw", "cereal serial",
+];
+const SOUND = new Map<string, string>();
+for (const group of HOMOPHONES) {
+  const [first, ...rest] = group.split(" ").map(key);
+  for (const w of rest) SOUND.set(w, first!);
+}
+const SAME = SAME_FORMS.map((line) => line.split("|").map((form) => form.split(" ").map((w) => sound(w))));
+
+/** A word reduced for matching: letters only (no apostrophes or hyphens). */
+function key(w: string) {
+  return norm(w).replace(/['-]/g, "");
+}
+/** Same as key, with sound-alike words made equal. */
+function sound(w: string) {
+  const k = key(w);
+  return SOUND.get(k) ?? k;
+}
+
+/** Contractions written out: "where'd" → where did / where would / where had. */
+function expansions(w: string): string[][] {
+  const n = norm(w);
+  const m = /^(\p{L}+)'(d|ll|re|ve|s|m)$/u.exec(n);
+  if (m) {
+    const [, base, tail] = m;
+    const full: Record<string, string[]> = { d: ["did", "would", "had"], ll: ["will"], re: ["are"], ve: ["have"], s: ["is", "has", "does"], m: ["am"] };
+    return full[tail!]!.map((f) => [key(base!), f]);
+  }
+  const neg = /^(\p{L}+)n't$/u.exec(n);
+  if (neg) return [[key(neg[1]!), "not"]];
+  return [];
+}
+
+/** Every way to write a word, as word sequences (sound-alikes merged). */
+function readings(w: string): string[][] {
+  const k = key(w);
+  const out = [[k], ...expansions(w)];
+  for (const forms of SAME) if (forms.some((f) => f.length === 1 && f[0] === k)) out.push(...forms);
+  return out.map((r) => r.map((x) => SOUND.get(x) ?? x));
+}
+
+const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/**
+ * Which target words were said, in order. Like a longest common subsequence, but a heard word may
+ * stand for several target words ("dunno" for "don't know") and several heard words for one
+ * target word ("where did" for "where'd"), and sound-alikes ("to" / "two") count as the same.
+ */
+function matchWords(t: string[], h: WordScore[]): (number | null)[] {
+  const n = t.length;
+  const m = h.length;
+  const tSound = t.map(sound);
+  const hSound = h.map((w) => sound(w.word));
+  const tRead = t.map(readings);
+  const hRead = h.map((w) => readings(w.word));
+  // A step from (i, j): [target words covered, heard words used].
+  const steps = (i: number, j: number): [number, number][] => {
+    const found: [number, number][] = [];
+    if (tSound[i] === hSound[j]) return [[1, 1]];
+    // One heard word = several target words.
+    for (const r of hRead[j]!) if (r.length > 1 && same(r, tSound.slice(i, i + r.length))) found.push([r.length, 1]);
+    // One target word = several heard words.
+    for (const r of tRead[i]!) if (r.length > 1 && same(r, hSound.slice(j, j + r.length))) found.push([1, r.length]);
+    // Two forms of the same multiword expression ("going to" / "gonna" said as two pieces).
+    for (const forms of SAME)
+      for (const a of forms)
+        if (same(a, tSound.slice(i, i + a.length)))
+          for (const b of forms) if (b !== a && same(b, hSound.slice(j, j + b.length))) found.push([a.length, b.length]);
+    return found;
+  };
+  const best = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
+  const memo = new Map<number, [number, number][]>();
+  const at = (i: number, j: number) => {
+    const id = i * (m + 1) + j;
+    if (!memo.has(id)) memo.set(id, steps(i, j));
+    return memo.get(id)!;
+  };
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--) {
+      let b = Math.max(best[i + 1]![j]!, best[i]![j + 1]!);
+      for (const [a, c] of at(i, j)) b = Math.max(b, a + best[i + a]![j + c]!);
+      best[i]![j] = b;
+    }
+  const marks: (number | null)[] = new Array(n).fill(null);
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    const step = at(i, j).find(([a, c]) => best[i]![j] === a + best[i + a]![j + c]!);
+    if (step) {
+      const [a, c] = step;
+      const p = Math.min(...h.slice(j, j + c).map((w) => w.probability));
+      for (let k = 0; k < a; k++) marks[i + k] = p;
+      i += a;
+      j += c;
+    } else if (best[i + 1]![j]! >= best[i]![j + 1]!) i++;
+    else j++;
+  }
+  return marks;
+}
+
 /** A word as the literal ear spells it: doubled letters collapse ("coffee" → "cofe"). */
-const collapse = (w: string) => norm(w).replace(/(.)\1+/g, "$1");
+const collapse = (w: string) => key(w).replace(/(.)\1+/g, "$1");
 
 function distance(a: string, b: string) {
   let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
@@ -137,29 +282,20 @@ function compareLiteral(t: string[], heardWords: string[]): (number | null)[] {
 export function compare(target: string, heard: Heard): Attempt {
   const t = phraseWords(target);
   if (heard.literal) {
-    const marks = compareLiteral(t, heard.text.split(/\s+/).flatMap(spellOut).filter((w) => norm(w)));
+    const marks = compareLiteral(t, splitWords(heard.text).flatMap(spellOut).filter((w) => key(w)));
     const score = marks.reduce<number>((a, p) => a + (p ?? 0), 0) / Math.max(1, t.length);
     return { target: t.join(" "), marks, score, heard: heard.text };
   }
-  const h: WordScore[] = spelled(
+  const h: WordScore[] = (
     heard.words?.length
       ? heard.words
-      : heard.text.split(/\s+/).map((word) => ({ word, probability: heard.clarity ?? 0.85 })),
-  );
-  const tn = t.map(norm);
-  const hn = h.map((w) => norm(w.word));
-  // Longest common subsequence: which target words were actually said, in order.
-  const L = Array.from({ length: tn.length + 1 }, () => new Array<number>(hn.length + 1).fill(0));
-  for (let i = tn.length - 1; i >= 0; i--)
-    for (let j = hn.length - 1; j >= 0; j--)
-      L[i]![j] = tn[i] === hn[j] ? 1 + L[i + 1]![j + 1]! : Math.max(L[i + 1]![j]!, L[i]![j + 1]!);
-  const marks: (number | null)[] = new Array(tn.length).fill(null);
-  for (let i = 0, j = 0; i < tn.length && j < hn.length; ) {
-    if (tn[i] === hn[j]) marks[i++] = h[j++]!.probability;
-    else if (L[i + 1]![j]! >= L[i]![j + 1]!) i++;
-    else j++;
-  }
-  const score = marks.reduce<number>((a, p) => a + (p ?? 0), 0) / Math.max(1, tn.length);
+      : heard.text.split(/\s+/).map((word) => ({ word, probability: heard.clarity ?? 0.85 }))
+  )
+    .flatMap((w) => splitWords(w.word).map((word) => ({ ...w, word })))
+    .flatMap((w) => spellOut(w.word).map((word) => ({ ...w, word })))
+    .filter((w) => key(w.word));
+  const marks = matchWords(t, h);
+  const score = marks.reduce<number>((a, p) => a + (p ?? 0), 0) / Math.max(1, t.length);
   return { target: t.join(" "), marks, score };
 }
 

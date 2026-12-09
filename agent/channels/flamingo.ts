@@ -166,12 +166,13 @@ export default defineChannel({
     // Pronunciation scores that arrive after the message was already sent (Whisper runs in the
     // background while the conversation goes on). Body: { clarity, unclear: string[] }.
     POST("/eve/v1/flamingo/speech-score", async (request) => {
-      const { clarity, unclear } = (await request.json()) as { clarity?: number; unclear?: string[] };
+      const { clarity, unclear, chat } = (await request.json()) as { clarity?: number; unclear?: string[]; chat?: boolean };
       const words = (unclear ?? []).map((w) => w.toLowerCase().replace(/[^a-z'-]/g, "")).filter((w) => w.length > 1);
       await updateData((data) => {
         // Pronunciation attempts never reach the agent, but they count: a practice day and XP.
         markPracticed(data);
-        data.turns += 1;
+        // A chat message's late scores: the hook already counted that turn.
+        if (!chat) data.turns += 1;
         recordSpeech(data, typeof clarity === "number" ? clarity : null, words);
       });
       return Response.json({ ok: true });

@@ -198,9 +198,12 @@ export function Dashboard({ active = true }: { active?: boolean }) {
           </div>
         </div>
         <div className="hero-text">
-          <span className="hero-level">Nivel {data.level}</span>
+          <span className="hero-level">
+            {data.english.cefr ? `Inglés ${data.english.cefr}` : "Inglés: midiendo…"}
+          </span>
+          <span className="hero-band">{data.english.cefr ? BAND_NAMES[data.english.cefr] : "Habla en inglés y te digo tu nivel"}</span>
           <span className="xp-small">
-            {data.xp} / {data.nextLevelXp} XP de práctica
+            Práctica: nivel {data.level} · {data.xp} / {data.nextLevelXp} XP
           </span>
         </div>
         <EnglishLevel e={data.english} />
@@ -383,7 +386,29 @@ export function Dashboard({ active = true }: { active?: boolean }) {
   );
 }
 
-const BANDS = ["A1", "A2", "B1", "B2", "C1"];
+const BANDS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+const BAND_NAMES: Record<string, string> = {
+  A1: "Principiante",
+  A2: "Básico",
+  B1: "Intermedio",
+  B2: "Intermedio alto",
+  C1: "Avanzado",
+  C2: "Dominio total",
+};
+
+/** The six CEFR steps, A1 to C2, with theirs lit and the ones below filled. */
+function Ladder({ cefr }: { cefr: string | null }) {
+  const at = cefr ? BANDS.indexOf(cefr) : -1;
+  return (
+    <ol className="ladder" aria-label={cefr ? `Tu nivel: ${cefr}, de A1 a C2` : "Niveles de A1 a C2"}>
+      {BANDS.map((b, i) => (
+        <li key={b} className={i < at ? "below" : i === at ? "here" : ""} title={BAND_NAMES[b]}>
+          {b}
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 /** Their measured English level: or how much they still need to say before there is one. */
 function EnglishLevel({ e }: { e: Progress["english"] }) {
@@ -391,17 +416,20 @@ function EnglishLevel({ e }: { e: Progress["english"] }) {
   if (!e.cefr) {
     const left = Math.max(e.needs.samples, Math.ceil(e.needs.words / 10));
     return (
-      <span className="english measuring">
-        Midiendo tu inglés: habla {left} {left === 1 ? "frase más" : "frases más"} en inglés
-      </span>
+      <>
+        <Ladder cefr={null} />
+        <span className="english measuring">
+          Midiendo tu inglés: habla {left} {left === 1 ? "frase más" : "frases más"} en inglés
+        </span>
+      </>
     );
   }
   return (
     <>
+      <Ladder cefr={e.cefr} />
       <button type="button" className="english" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="cefr">{e.cefr}</span>
         <span>
-          inglés estimado · confianza {e.confidence}
+          Cómo lo calculo · confianza {e.confidence}
           <small> ({e.samples} frases) {open ? "▴" : "▾"}</small>
         </span>
       </button>

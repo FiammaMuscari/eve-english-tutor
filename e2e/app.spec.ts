@@ -92,6 +92,47 @@ test("a miss keeps the screen still, and tapping the red words says the whole ph
   expect(sent.length, "a miss in practice never goes to the model").toBeLessThanOrEqual(1);
 });
 
+test("tapping Flamingo says the phrase again and never records", async ({ page }) => {
+  await mockApi(page);
+  await fakeSpeaker(page);
+  await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
+  await fakeMic(page, "Good morning");
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await expect(page.locator(".phrase", { hasText: "Good morning" }).first()).toBeVisible();
+  await expect.poll(() => plays(page)).toBeGreaterThan(0);
+  const before = await plays(page);
+  await page.getByRole("button", { name: "Escuchar a Flamingo de nuevo" }).click();
+  await expect.poll(() => plays(page)).toBeGreaterThan(before);
+  await page.waitForTimeout(2500); // longer than the gap before the mic opens by itself
+  await expect(page.locator("button.mic.on")).toHaveCount(0);
+});
+
+test("after Flamingo speaks the mic opens by itself, waits for a voice, and can start over", async ({ page }) => {
+  await mockApi(page);
+  await fakeSpeaker(page);
+  await page.addInitScript(() => {
+    // A recognizer that never hears anything: the mic stays open, waiting.
+    class Silent {
+      lang = ""; continuous = false; interimResults = false; maxAlternatives = 1;
+      onresult = null; onerror = null; onend: (() => void) | null = null;
+      start() {}
+      stop() { setTimeout(() => this.onend?.(), 0); }
+      abort() { setTimeout(() => this.onend?.(), 0); }
+    }
+    Object.assign(window, { SpeechRecognition: Silent, webkitSpeechRecognition: Silent });
+  });
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await expect(page.locator("button.mic.on")).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByText(/Habla cuando quieras/)).toBeVisible();
+  await page.getByRole("button", { name: /De nuevo/ }).click();
+  await expect(page.locator("button.mic.on")).toBeVisible();
+  await expect(page.getByText(/Habla cuando quieras/)).toBeVisible();
+});
+
 test("the bottom menu stays on screen, even with a panel open", async ({ page }) => {
   await mockApi(page);
   await quiet(page);
@@ -134,9 +175,13 @@ test.describe("progress", () => {
     await mockApi(page, MEASURED);
     await page.goto("/");
     await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.getByText("Nivel 4")).toBeVisible();
-    const level = page.getByRole("button", { name: /inglés estimado/ });
-    await expect(level).toContainText("B1");
+    await expect(page.getByText("Inglés B1")).toBeVisible();
+    await expect(page.getByText("Intermedio", { exact: true })).toBeVisible();
+    // The six steps, A1 to C2, with theirs lit.
+    await expect(page.locator(".ladder li")).toHaveText(["A1", "A2", "B1", "B2", "C1", "C2"]);
+    await expect(page.locator(".ladder li.here")).toHaveText("B1");
+    await expect(page.getByText(/Práctica: nivel 4/)).toBeVisible();
+    const level = page.getByRole("button", { name: /Cómo lo calculo/ });
     await expect(level).toContainText("confianza media");
     await level.click();
     await expect(page.getByText("Largo de tus frases")).toBeVisible();
@@ -148,13 +193,15 @@ test.describe("progress", () => {
     await page.goto("/");
     await page.getByRole("button", { name: "Mi progreso" }).click();
     await expect(page.getByText(/Midiendo tu inglés: habla 3 frases más/)).toBeVisible();
+    await expect(page.locator(".ladder li")).toHaveCount(6);
+    await expect(page.locator(".ladder li.here")).toHaveCount(0);
   });
 
   test("going back to it shows the last numbers at once, no reload", async ({ page }) => {
     await mockApi(page, MEASURED);
     await page.goto("/");
     await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.getByText("Nivel 4")).toBeVisible();
+    await expect(page.getByText("Inglés B1")).toBeVisible();
     await page.getByRole("button", { name: "Hablar" }).click();
     // The server is slow now: the dashboard must not wait for it.
     await page.route("**/eve/v1/flamingo/progress", async (route) => {
@@ -162,7 +209,7 @@ test.describe("progress", () => {
       await route.fulfill({ json: MEASURED });
     });
     await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.getByText("Nivel 4")).toBeVisible({ timeout: 500 });
+    await expect(page.getByText("Inglés B1")).toBeVisible({ timeout: 500 });
     // No loading placeholder instead of the dashboard.
     await expect(page.locator("p.muted", { hasText: /^…$/ })).toHaveCount(0);
   });
@@ -177,7 +224,7 @@ test.describe("progress", () => {
     await expect(page.getByText(/Midiendo tu inglés/)).toBeVisible();
     progress = MEASURED;
     await page.clock.runFor(9_000);
-    await expect(page.getByRole("button", { name: /inglés estimado/ })).toContainText("B1");
+    await expect(page.getByText("Inglés B1")).toBeVisible();
   });
 });
 

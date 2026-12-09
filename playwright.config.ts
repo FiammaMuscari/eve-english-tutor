@@ -10,6 +10,8 @@ import { defineConfig, devices } from "@playwright/test";
  */
 const live = process.env.E2E_BASE_URL;
 const PORT = 4173;
+/** Specs that launch Chrome with a fake mic: other engines reject those flags at launch. */
+const CHROME_ONLY = /literal\.spec/;
 
 export default defineConfig({
   testDir: "e2e",
@@ -30,12 +32,12 @@ export default defineConfig({
   },
   projects: [
     { name: "chrome", use: { ...devices["Desktop Chrome"] } },
-    { name: "firefox", use: { ...devices["Desktop Firefox"] } },
-    { name: "safari", use: { ...devices["Desktop Safari"] } },
-    { name: "android", use: { ...devices["Pixel 7"] } },
-    { name: "iphone", use: { ...devices["iPhone 15"] } },
-    { name: "iphone-se", use: { ...devices["iPhone SE"] } },
-    { name: "ipad", use: { ...devices["iPad Pro 11"] } },
+    { name: "firefox", testIgnore: CHROME_ONLY, use: { ...devices["Desktop Firefox"] } },
+    { name: "safari", testIgnore: CHROME_ONLY, use: { ...devices["Desktop Safari"] } },
+    { name: "android", testIgnore: CHROME_ONLY, use: { ...devices["Pixel 7"] } },
+    { name: "iphone", testIgnore: CHROME_ONLY, use: { ...devices["iPhone 15"] } },
+    { name: "iphone-se", testIgnore: CHROME_ONLY, use: { ...devices["iPhone SE"] } },
+    { name: "ipad", testIgnore: CHROME_ONLY, use: { ...devices["iPad Pro 11"] } },
   ],
   webServer: live
     ? undefined

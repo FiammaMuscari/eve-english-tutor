@@ -3,7 +3,7 @@
  * they've practiced. Each spoken English turn becomes a sample; the level comes from the most
  * recent ones, and only once there's enough evidence.
  *
- * Five measurable signals, each mapped to a 0..4 scale (A1..C1), then weighted:
+ * Five measurable signals, each mapped to a 0..5 scale (A1..C2), then weighted:
  * - length: words per turn (longer, fuller answers come with higher levels);
  * - variety: different words / words, over a moving window (MATTR), so it doesn't depend on
  *   how much they talked;
@@ -14,7 +14,7 @@
  * are enough of them. Short replies ("yes", "okay") aren't samples: they say nothing about level.
  */
 
-export const CEFR = ["A1", "A2", "B1", "B2", "C1"] as const;
+export const CEFR = ["A1", "A2", "B1", "B2", "C1", "C2"] as const;
 export type Cefr = (typeof CEFR)[number];
 
 export interface SpeechSample {
@@ -88,7 +88,7 @@ export function mattr(tokens: string[], window = 40) {
   return sum / (tokens.length - window + 1);
 }
 
-/** Maps a value onto 0..4 by straight lines between reference points (one per CEFR level). */
+/** Maps a value onto 0..5 by straight lines between reference points (one per CEFR level). */
 function scale(value: number, points: [number, number][]) {
   const sorted = [...points].sort((a, b) => a[0] - b[0]);
   if (value <= sorted[0]![0]) return sorted[0]![1];
@@ -105,7 +105,7 @@ export type Signal = { key: string; label: string; value: string; score: number;
 export interface LevelEstimate {
   /** null while there isn't enough evidence yet. */
   cefr: Cefr | null;
-  /** 0 (A1) .. 4 (C1), continuous: where inside the band they are. */
+  /** 0 (A1) .. 5 (C2), continuous: where inside the band they are. */
   score: number | null;
   confidence: "baja" | "media" | "alta" | null;
   samples: number;
@@ -141,28 +141,28 @@ export function estimateLevel(all: SpeechSample[], sessionJudgments: Cefr[] = []
       key: "length",
       label: "Largo de tus frases",
       value: `${perTurn.toFixed(1)} palabras por turno`,
-      score: scale(perTurn, [[3, 0], [6, 1], [10, 2], [16, 3], [24, 4]]),
+      score: scale(perTurn, [[3, 0], [6, 1], [10, 2], [16, 3], [24, 4], [34, 5]]),
       weight: 0.25,
     },
     {
       key: "variety",
       label: "Variedad de palabras",
       value: `${Math.round(variety * 100)}% distintas`,
-      score: scale(variety, [[0.5, 0], [0.6, 1], [0.67, 2], [0.73, 3], [0.79, 4]]),
+      score: scale(variety, [[0.5, 0], [0.6, 1], [0.67, 2], [0.73, 3], [0.79, 4], [0.84, 5]]),
       weight: 0.2,
     },
     {
       key: "linking",
       label: "Conectores (because, when, which…)",
       value: `${linkers.toFixed(1)} por turno`,
-      score: scale(linkers, [[0, 0], [0.3, 1], [0.7, 2], [1.2, 3], [1.8, 4]]),
+      score: scale(linkers, [[0, 0], [0.3, 1], [0.7, 2], [1.2, 3], [1.8, 4], [2.5, 5]]),
       weight: 0.2,
     },
     {
       key: "tenses",
       label: "Tiempos verbales que usas",
       value: `${tenses} de 6`,
-      score: scale(tenses, [[1, 0], [2, 1], [3, 2], [4, 3], [5, 4]]),
+      score: scale(tenses, [[1, 0], [2, 1], [3, 2], [4, 3], [5, 4], [6, 5]]),
       weight: 0.1,
     },
   ];
@@ -171,7 +171,7 @@ export function estimateLevel(all: SpeechSample[], sessionJudgments: Cefr[] = []
       key: "accuracy",
       label: "Precisión",
       value: `${errorRate.toFixed(1)} errores cada 100 palabras`,
-      score: scale(-errorRate, [[-25, 0], [-15, 1], [-8, 2], [-4, 3], [-1.5, 4]]),
+      score: scale(-errorRate, [[-25, 0], [-15, 1], [-8, 2], [-4, 3], [-1.5, 4], [-0.5, 5]]),
       weight: 0.25,
     });
 
@@ -187,7 +187,7 @@ export function estimateLevel(all: SpeechSample[], sessionJudgments: Cefr[] = []
     score = (score + median) / 2;
   }
 
-  score = Math.min(4, Math.max(0, score));
+  score = Math.min(CEFR.length - 1, Math.max(0, score));
   return {
     ...base,
     cefr: CEFR[Math.round(score)]!,

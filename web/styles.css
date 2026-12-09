@@ -388,6 +388,14 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .hero-level { font-size: 30px; font-weight: 900; color: var(--ink); line-height: 1; }
 .cefr { background: var(--lilac-soft); color: var(--lilac); font-weight: 900; border-radius: 999px; padding: 3px 12px; font-size: 15px; }
 .xp-small { font-size: 13px; color: var(--muted); font-weight: 700; }
+.hero-band { display: block; font-size: 14px; font-weight: 800; color: var(--lilac); }
+.ladder { flex-basis: 100%; list-style: none; margin: 2px 0 0; padding: 0; display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.ladder li {
+  text-align: center; font-size: 12.5px; font-weight: 900; color: var(--muted); padding: 5px 0;
+  border-radius: 10px; background: var(--line);
+}
+.ladder li.below { background: var(--lilac-soft); color: var(--lilac); }
+.ladder li.here { background: var(--lilac); color: #fff; transform: scale(1.08); box-shadow: 0 3px 10px rgb(0 0 0 / 0.12); }
 .hero { flex-wrap: wrap; }
 .hero-text { flex: 1; min-width: 150px; }
 .english {
@@ -603,6 +611,14 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .practice .coach-note { min-height: 1.4em; max-width: 34ch; }
 
 .retry-hint { display: block; margin-top: 8px; font-size: 13px; }
+.listen-wait { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 700; color: var(--muted); font-style: normal; flex-wrap: wrap; justify-content: center; }
+.listen-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--line); transition: background 0.2s; }
+.listen-dot.on { background: var(--accent); animation: pulse-dot 1s ease-in-out infinite; }
+@keyframes pulse-dot { 50% { transform: scale(1.4); opacity: 0.7; } }
+.redo {
+  margin-left: 6px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 999px;
+  padding: 3px 10px; font: inherit; font-size: 12.5px; font-weight: 800; cursor: pointer; font-style: normal;
+}
 
 /* A turn that takes too long: say so and offer a retry */
 .slow-note {
@@ -627,18 +643,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .review-word .ico { width: 18px; height: 18px; }
 .review-word:active { transform: translateY(2px); box-shadow: 0 1px 0 #f3b4ad; }
 @media (prefers-color-scheme: dark) { .review-word { color: #ffb4a8; background: #3a1d1b; border-color: #6b2f2a; box-shadow: 0 3px 0 #6b2f2a; } }
-.review-next {
-  position: relative; overflow: hidden; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
-  font: inherit; font-size: 15px; font-weight: 800; color: #fff; background: var(--accent); border: 0;
-  padding: 8px 18px; border-radius: 999px; box-shadow: 0 3px 0 #c9457a;
-}
-.review-next .ico { width: 18px; height: 18px; }
 /* drains in 12 s (REVIEW_MS in Talk.tsx): the next phrase comes by itself unless you tap a word */
-.review-next::after {
-  content: ""; position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: rgba(255, 255, 255, 0.75);
-  transform-origin: left; animation: drain 12s linear forwards;
-}
-.review-next.held::after { display: none; }
 @keyframes drain { to { transform: scaleX(0); } }
 .hint { color: var(--muted); font-size: 15px; font-weight: 700; animation: breathe 2.4s ease-in-out infinite; }
 
