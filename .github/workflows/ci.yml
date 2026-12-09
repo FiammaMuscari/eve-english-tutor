@@ -100,6 +100,9 @@ jobs:
           cache: npm
       - run: npm ci
         if: env.VERCEL_TOKEN != ''
+      # eve deploy drives the Vercel CLI, which the runner doesn't have.
+      - run: npm i -g vercel@latest
+        if: env.VERCEL_TOKEN != ''
       - name: eve deploy
         if: env.VERCEL_TOKEN != ''
         run: npx eve deploy --non-interactive --yes --project eve-english-tutor ${{ vars.VERCEL_TEAM && format('--team {0}', vars.VERCEL_TEAM) || '' }}
