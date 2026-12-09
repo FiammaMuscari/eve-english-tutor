@@ -7,12 +7,25 @@
 const UNFINISHED =
   /\b(and|but|or|so|because|cause|if|when|while|that|which|who|where|the|a|an|to|of|in|on|at|for|with|from|about|my|your|his|her|our|their|is|are|was|were|i|i'm|um+|uh+|er+|hmm+|like|then|also|maybe|think|really|very)$/i;
 
-/** Milliseconds of no new words before the turn is sent. */
-export function turnPause(text: string, practice = false): number {
+const words = (s: string) =>
+  s
+    .toLowerCase()
+    .split(/\s+/)
+    .map((w) => w.replace(/[^a-z0-9']/g, ""))
+    .filter(Boolean);
+
+/**
+ * Milliseconds of no new words before the turn is sent. In practice, pass the phrase: the turn
+ * ends quickly once its last word is heard, but a pause halfway through (thinking, or a phone
+ * recognizer that lags) gets room, so a half-said phrase is never taken as the answer.
+ */
+export function turnPause(text: string, practice: string | boolean = false): number {
   const t = text.trim().replace(/[.,!?…]+$/, "");
   if (!t) return Infinity;
-  // Practice: the phrase is short and known; no need to wait long.
-  if (practice) return 1400;
+  if (practice) {
+    const last = typeof practice === "string" ? words(practice).at(-1) : undefined;
+    return !last || words(t).slice(-3).includes(last) ? 1400 : 3200;
+  }
   // A sentence left hanging: they're still thinking.
   if (UNFINISHED.test(t)) return 3600;
   // A short start ("Yes", "I think so") often goes on: a bit more room.

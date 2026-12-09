@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compare, grade, isEcho, norm, PASS } from "../web/practice";
+import { compare, grade, isEcho, norm, PASS, spellOut } from "../web/practice";
 
 const heard = (pairs: [string, number][]) => ({
   text: pairs.map(([w]) => w).join(" "),
@@ -77,5 +77,25 @@ describe("isEcho: the mic picking up Flamingo's own voice", () => {
     expect(isEcho(said, "I had eggs and coffee this morning")).toBe(false);
     expect(isEcho(said, "breakfast")).toBe(false); // too short to judge
     expect(isEcho(said, "for breakfast I had toast")).toBe(false);
+  });
+});
+
+describe("numbers: the mic writes digits, the phrase spells them", () => {
+  const heard = (text: string) => ({ text, clarity: 0.9 });
+  it("counts \"3:00\" as \"three o'clock\"", () => {
+    expect(compare("See you at three o'clock.", heard("See you at 3:00.")).score).toBeGreaterThan(PASS);
+    expect(compare("See you at three o’clock.", heard("See you at 3:00")).score).toBeCloseTo(0.9);
+  });
+  it("spells times, prices, percents, ordinals and plain numbers", () => {
+    expect(spellOut("3:30")).toEqual(["three", "thirty"]);
+    expect(spellOut("7:05pm")).toEqual(["seven", "oh", "five", "pm"]);
+    expect(spellOut("$20")).toEqual(["twenty", "dollars"]);
+    expect(spellOut("10%")).toEqual(["ten", "percent"]);
+    expect(spellOut("21st")).toEqual(["twenty", "first"]);
+    expect(spellOut("1990")).toEqual(["nineteen", "ninety"]);
+    expect(spellOut("hello")).toEqual(["hello"]);
+  });
+  it("a phrase written with digits matches the words said", () => {
+    expect(compare("I wake up at 7 am", heard("I wake up at seven am")).score).toBeCloseTo(0.9);
   });
 });

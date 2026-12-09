@@ -161,6 +161,22 @@ export function Dashboard({ active = true }: { active?: boolean }) {
     setTimeout(() => setPending(null), 45_000); // the planner subagent works in the background
   }
 
+  // No challenge for today or no weekly plan yet (a new learner, or the morning schedule didn't
+  // run): ask the planner once a day instead of leaving the cards empty until you tap ↻.
+  useEffect(() => {
+    if (!active || !data || pending) return;
+    const day = isoDay(new Date());
+    for (const kind of ["challenge", "plan"] as const) {
+      const missing = kind === "challenge" ? !data.todaysChallenge : !data.currentPlan;
+      const key = `flamingo.asked.${kind}`;
+      if (missing && localStorage.getItem(key) !== day) {
+        localStorage.setItem(key, day);
+        void regenerate(kind);
+        return; // one at a time: the free model allows few calls a minute
+      }
+    }
+  }, [active, data, pending]);
+
   // A failed refresh keeps what's on screen; the error only shows when there's nothing to show.
   if (!data) return error ? <div className="error">{error}</div> : <p className="muted">…</p>;
 
@@ -270,7 +286,7 @@ export function Dashboard({ active = true }: { active?: boolean }) {
               <p>{data.todaysChallenge.task}</p>
             </>
           ) : (
-            <p className="muted">Toca ↻</p>
+            <p className="muted">{pending === "challenge" ? "Preparando tu reto…" : "Toca ↻"}</p>
           )}
         </div>
         <button className="round-btn" disabled={pending !== null} onClick={() => void regenerate("challenge")} title="Nuevo reto">
@@ -309,7 +325,7 @@ export function Dashboard({ active = true }: { active?: boolean }) {
             )}
           </>
         ) : (
-          <p className="muted">Toca ↻</p>
+          <p className="muted">{pending === "plan" ? "Preparando tu semana…" : "Toca ↻"}</p>
         )}
       </article>
 

@@ -81,6 +81,13 @@ describe("when you're done talking (hands-free)", () => {
     expect(turnPause("Good morning", true)).toBeLessThan(2000);
     expect(turnPause("   ")).toBe(Infinity);
   });
+
+  it("never takes a half-said practice phrase as the answer", () => {
+    const phrase = "I would like a cup of coffee, please.";
+    expect(turnPause("I would like a cup", phrase)).toBeGreaterThan(3000);
+    expect(turnPause("I would like a cup of coffee please", phrase)).toBeLessThan(2000);
+    expect(turnPause("I would like a cup of coffee, please, thanks", phrase)).toBeLessThan(2000);
+  });
 });
 
 describe('"Siguiente" in topic chats: a one-minute clock that never moves the exercise too soon', () => {

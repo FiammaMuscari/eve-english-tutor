@@ -163,7 +163,8 @@ test.describe("progress", () => {
     });
     await page.getByRole("button", { name: "Mi progreso" }).click();
     await expect(page.getByText("Nivel 4")).toBeVisible({ timeout: 500 });
-    await expect(page.getByText("…", { exact: true })).toHaveCount(0);
+    // No loading placeholder instead of the dashboard.
+    await expect(page.locator("p.muted", { hasText: /^…$/ })).toHaveCount(0);
   });
 
   test("refreshes by itself when new progress arrives", async ({ page }) => {

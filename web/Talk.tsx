@@ -18,7 +18,7 @@ import {
   type WordScore,
 } from "./voice";
 import { NEXT_MS, nextClockRuns, SILENCE_CLOSE_MS, turnPause } from "./turn";
-import { compare, grade, isEcho, norm, PASS, type Attempt } from "./practice";
+import { compare, grade, isEcho, norm, PASS, phraseWords, type Attempt } from "./practice";
 import { setSound, SPEEDS, useSound, VOICES } from "./sound";
 import { useInstall } from "./install";
 import { useWakeLock } from "./device";
@@ -70,6 +70,10 @@ const lineSize = (text?: string) => (!text ? "" : text.length > 200 ? "longer" :
 
 /** How long the review of weak words waits before the next phrase comes by itself. */
 const REVIEW_MS = 12000;
+/** After a clean pass: time to see your green words before the next phrase. */
+const PASS_PAUSE_MS = 2500;
+/** Room between Flamingo's last word and the mic opening, so it never records its own voice. */
+const MIC_GAP_MS = 450;
 const CHEERS = ["Nice! 🎉", "Great job! ✨", "Spot on! 🎯", "Nailed it! 🔥", "Awesome! 💪", "Love it! 🦩", "Smooth! 😎"];
 
 /** The target phrase, each word colored by how well it was said (missed words in red, crossed). */
@@ -449,6 +453,13 @@ export function Talk({ active = true }: { active?: boolean }) {
   const [speaking, setSpeaking] = useState<false | "metered" | "synthetic">(false);
   const [live, setLive] = useState("");
   const [error, setError] = useState<string | null>(null);
+  /** A gentle, passing note ("didn't hear you"): not an error, it fades by itself. */
+  const [note, setNote] = useState<string | null>(null);
+  useEffect(() => {
+    if (!note) return;
+    const t = setTimeout(() => setNote(null), 4000);
+    return () => clearTimeout(t);
+  }, [note]);
   const [draft, setDraft] = useState("");
   const listener = useRef<Listener | null>(null);
   /** The latest live transcript and when it changed: hands-free ends a turn on it when there's no mic meter (phones). */
@@ -719,6 +730,8 @@ export function Talk({ active = true }: { active?: boolean }) {
   async function autoListen(myRound: number) {
     if (!handsFreeRef.current || document.hidden || myRound !== round.current || listeningRef.current || starting.current)
       return;
+    await new Promise((r) => setTimeout(r, MIC_GAP_MS));
+    if (myRound !== round.current || listeningRef.current || starting.current) return;
     await toggleMic();
   }
 
@@ -751,13 +764,13 @@ export function Talk({ active = true }: { active?: boolean }) {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ clarity: heard.clarity, unclear: heard.unclear?.map((u) => u.word) ?? [] }),
     }).catch(() => {});
-    await say(cheer);
+    // The cheer stays written, never spoken: you hear only the phrases.
     if (myRound !== round.current) return;
     const weak = [
       ...new Set(attempt.target.split(" ").filter((_, i) => (attempt.marks[i] ?? 0) < 0.55).map(norm).filter(Boolean)),
     ];
     if (weak.length) await reviewWords(weak);
-    else await new Promise((r) => setTimeout(r, 1100));
+    else await new Promise((r) => setTimeout(r, PASS_PAUSE_MS));
     if (myRound !== round.current) return;
     const next = await nextPhrase();
     if (myRound !== round.current) return;
@@ -776,7 +789,7 @@ export function Talk({ active = true }: { active?: boolean }) {
       const now = performance.now();
       const l = level();
       const text = liveAt.current.at > startedAt ? liveAt.current.text.trim() : "";
-      const pause = turnPause(text, practice);
+      const pause = turnPause(text, practice ? (drillRef.current?.phrase ?? true) : false);
       const done = () => {
         clearInterval(timer);
         void toggleMic();
@@ -825,6 +838,7 @@ export function Talk({ active = true }: { active?: boolean }) {
         return;
       }
       starting.current = true;
+      setNote(null);
       stopSpeaking();
       setSpeaking(false);
       setLive("");
@@ -858,7 +872,7 @@ export function Talk({ active = true }: { active?: boolean }) {
       // Practicing a phrase: wait for Whisper's per-word scores (English only, so it's faster).
       const heard = await listener.current?.stop(target ? { language: "en" } : { fast: !review });
       if (!heard) {
-        setError("I didn't catch that. Try again?");
+        setNote("No te escuché bien. Toca el micrófono y repítelo.");
         return;
       }
       if (heard.words?.length) saveScores(heard.text, heard.words);
@@ -885,7 +899,7 @@ export function Talk({ active = true }: { active?: boolean }) {
       }
       // Safety net: if what we heard is mostly Flamingo's own last line, it was the speaker, not you.
       if (!target && lastFlamingo && isEcho(lastFlamingo.text, heard.text)) {
-        setError("Me escuché a mí mismo 🙉 Dilo de nuevo (mejor con auriculares).");
+        setNote("Me escuché a mí mismo. Dilo de nuevo (mejor con auriculares).");
         return;
       }
       const attempt = target ? compare(target, heard) : undefined;
@@ -1067,7 +1081,7 @@ export function Talk({ active = true }: { active?: boolean }) {
   const attemptOnPhrase =
     !!practiceAttempt &&
     !!drill &&
-    practiceAttempt.target === drill.phrase.split(/\s+/).filter((x) => norm(x)).join(" ");
+    practiceAttempt.target === phraseWords(drill.phrase).join(" ");
 
   return (
     <section className="stage">
@@ -1207,6 +1221,11 @@ export function Talk({ active = true }: { active?: boolean }) {
         <div className="slow-note">
           🦩 Flamingo está tardando más de lo normal…
           <button onClick={() => void retryTurn()}>Reintentar ↻</button>
+        </div>
+      )}
+      {note && (
+        <div className="soft-note" role="status" onClick={() => setNote(null)}>
+          <span aria-hidden>🦩</span> {note}
         </div>
       )}
       {error && <div className="error">{error}</div>}

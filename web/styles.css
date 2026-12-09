@@ -222,6 +222,9 @@ main { flex: 1; display: flex; flex-direction: column; }
   margin-top: 18px; padding: 10px 8px 8px; border-radius: 30px;
   background: var(--panel); border: 2px solid var(--line);
   box-shadow: 0 10px 30px -18px rgba(224, 69, 123, 0.45);
+  /* Its own GPU layer: the page moving underneath (captions, translations) never repaints it in
+     pieces, which on phones showed as flicker and torn pixels. */
+  transform: translateZ(0); backface-visibility: hidden; isolation: isolate;
 }
 .dock .mic { margin: -34px 4px 2px; }
 .icon {
@@ -236,7 +239,8 @@ main { flex: 1; display: flex; flex-direction: column; }
   transition: background 0.2s, color 0.2s, transform 0.12s, box-shadow 0.12s, border-radius 0.4s;
 }
 .icon small { font-size: 12px; font-weight: 800; letter-spacing: 0.02em; }
-.icon:hover:not(:disabled) .ico { border-radius: 50%; rotate: -4deg; }
+/* Mouse only: on touch screens :hover sticks after a tap and the pebble kept morphing (flicker). */
+@media (hover: hover) { .icon:hover:not(:disabled) .ico { border-radius: 50%; rotate: -4deg; } }
 .icon:active:not(:disabled) .ico { transform: translateY(3px) scale(1.04, 0.94); box-shadow: 0 1px 0 color-mix(in srgb, var(--tint-ink) 35%, transparent); }
 .icon.on .ico { background: var(--tint-ink); color: var(--panel); border-color: var(--tint-ink); }
 .icon.on small { color: var(--tint-ink); }
@@ -284,11 +288,14 @@ nav .ico { width: 20px; height: 20px; display: block; }
 }
 .mic:active:not(:disabled) { transform: translateY(4px); box-shadow: 0 2px 0 #c9457a, 0 10px 24px -12px rgba(224, 69, 123, 0.75); }
 .mic:disabled { opacity: 0.55; }
-.mic.on { background: var(--gold); color: #5a3b00; border-color: #c98a00; animation: pulse 1.2s infinite; }
-@keyframes pulse {
-  0%, 100% { box-shadow: 0 6px 0 #c98a00, 0 0 0 0 rgba(255, 211, 92, 0.55); }
-  50% { box-shadow: 0 6px 0 #c98a00, 0 0 0 16px rgba(255, 211, 92, 0); }
+.mic { position: relative; }
+.mic.on { background: var(--gold); color: #5a3b00; border-color: #c98a00; box-shadow: 0 6px 0 #c98a00; }
+/* The listening ring grows and fades with transform/opacity only: no repaint of the dock per frame. */
+.mic.on::after {
+  content: ""; position: absolute; inset: -4px; border-radius: 50%; pointer-events: none;
+  border: 4px solid rgba(255, 211, 92, 0.6); animation: pulse 1.2s ease-out infinite;
 }
+@keyframes pulse { from { transform: scale(1); opacity: 1; } to { transform: scale(1.3); opacity: 0; } }
 
 /* Bottom sheets: history, typing, settings */
 .sheet {
@@ -340,6 +347,14 @@ mark.unclear { background: none; color: inherit; text-decoration: underline wavy
 @keyframes blink { 50% { opacity: 1; } }
 
 .error { width: 100%; background: #fbe4dc; color: #7a2a1f; border-radius: 12px; padding: 8px 12px; font-size: 14px; text-align: center; }
+.soft-note {
+  align-self: center; display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: 999px; font-size: 14px; color: var(--ink, inherit);
+  background: rgba(var(--accent-rgb), 0.08); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.22);
+  animation: note-in 0.25s ease-out, note-out 0.4s ease-in 3.6s forwards; cursor: pointer;
+}
+@keyframes note-in { from { opacity: 0; transform: translateY(4px); } }
+@keyframes note-out { to { opacity: 0; } }
 .muted { color: var(--muted); }
 kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; background: var(--panel); }
 
