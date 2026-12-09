@@ -454,10 +454,10 @@ async function speakParts(source: AsyncIterable<string>, useServer: boolean, gen
       }
     batch.slice(i).forEach((c) => c.resolve(null));
   };
-  // The first request waits (up to 1.2 s) for the rest of the reply, usually complete by then:
+  // The first request waits (up to 0.9 s) for the rest of the reply, usually complete by then:
   // one request keeps every clip on the same warm server, with no silence between sentences.
   const fetchMore = () => {
-    if (!timer) timer = window.setTimeout(() => void request(), requested ? 120 : 1200);
+    if (!timer) timer = window.setTimeout(() => void request(), requested ? 120 : 900);
   };
   const flush = () => {
     if (!timer) return;
