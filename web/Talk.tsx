@@ -507,7 +507,9 @@ export function Talk({ active = true }: { active?: boolean }) {
   const allMessages = (agent.messages as unknown as Msg[]).map((m) => ({ ...m, text: textOf(m) }));
   const messages = allMessages.filter((m) => m.text && !START_RE.test(m.text) && !NEXT_RE.test(m.text));
   const busy = agent.status === "busy";
-  const started = messages.length > 0 || busy || sessionTopic === "pronunciation";
+  /** A topic was started and not left: the talk screen (and its dock) stays, even between turns or on an error. */
+  const [inSession, setInSession] = useState(false);
+  const started = inSession || messages.length > 0 || busy || sessionTopic === "pronunciation";
   useWakeLock(started && active);
   const lastFlamingo = [...messages].reverse().find((m) => m.role === "assistant");
   // After "Siguiente" your line is empty: the new exercise hasn't been answered yet.
@@ -683,6 +685,7 @@ export function Talk({ active = true }: { active?: boolean }) {
     audioContext(); // unlock audio on this tap so Flamingo can speak
     const myRound = ++round.current;
     startSession(chosen);
+    setInSession(true);
     setSessionTopic(chosen);
     setDrill(null);
     setFeedback(null);
@@ -1184,18 +1187,17 @@ export function Talk({ active = true }: { active?: boolean }) {
       <LeavesArt className="deco deco-leaves-l" />
       <LeavesArt className="deco deco-leaves-r" />
 
-      {sessionTopic && (
-        <button
-          className="topic-badge"
-          title="Cambiar de tema"
-          onClick={() => {
-            reset();
-            setSessionTopic("");
-          }}
-        >
-          {TOPICS.find((t) => t.id === sessionTopic)?.emoji} {TOPICS.find((t) => t.id === sessionTopic)?.label} ▾
-        </button>
-      )}
+      <button
+        className="topic-badge"
+        title="Cambiar de tema"
+        onClick={() => {
+          reset();
+          setSessionTopic("");
+          setInSession(false);
+        }}
+      >
+        {TOPICS.find((t) => t.id === sessionTopic)?.emoji} {TOPICS.find((t) => t.id === sessionTopic)?.label} ▾
+      </button>
       {practice ? (
         <div className="practice" aria-live="polite">
           <span className="practice-label">🎯 Di esta frase en voz alta</span>

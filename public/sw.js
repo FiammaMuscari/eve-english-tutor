@@ -1,7 +1,7 @@
 // Flamingo's service worker: makes the app installable and lets it open without a connection.
 // The app shell (HTML, JS, CSS, icons) is served cache-first after the first visit and refreshed
 // in the background. Conversations, voice and progress (/eve/...) always go to the network.
-const CACHE = "flamingo-v10"; // bump to refresh the shell (new icons)
+const CACHE = "flamingo-v11"; // bump to refresh the shell (new icons)
 const SHELL = ["/", "/manifest.webmanifest", "/icon.svg", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -38,7 +38,26 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
-  // Assets: cached copy right away, refreshed in the background.
+  // Built files (/assets/*) have their content hash in the name: they never change, so the cached
+  // copy is final. No refetch in the background (the literal ear's engine alone is ~21 MB).
+  if (url.pathname.startsWith("/assets/")) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ??
+          fetch(request).then((res) => {
+            if (res.ok) {
+              const copy = res.clone();
+              caches.open(CACHE).then((cache) => cache.put(request, copy));
+            }
+            return res;
+          }),
+      ),
+    );
+    return;
+  }
+
+  // Other files (icons, manifest): cached copy right away, refreshed in the background.
   event.respondWith(
     caches.match(request).then((cached) => {
       const fresh = fetch(request).then((res) => {

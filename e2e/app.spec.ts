@@ -152,6 +152,31 @@ test("leaving Pronunciar after trying a phrase counts the session", async ({ pag
   expect(ended[0]!.turns).toBeGreaterThanOrEqual(1);
 });
 
+test("the bottom menu never scrolls away, even when the page is taller than the screen", async ({ page }) => {
+  await mockApi(page);
+  await quiet(page);
+  await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await page.locator(".dock").getByText("Ajustes").click(); // a long panel: the page grows
+  await expect(page.locator(".sheet.settings")).toBeVisible();
+  const height = page.viewportSize()!.height;
+  for (const y of [0, 100_000]) {
+    await page.evaluate((top) => window.scrollTo(0, top), y);
+    await page.waitForTimeout(100);
+    const box = (await page.locator(".dock").boundingBox())!;
+    expect(box.y, "dock top on screen").toBeGreaterThan(0);
+    expect(box.y + box.height, "dock bottom on screen").toBeLessThanOrEqual(height + 1);
+  }
+  // Nothing in the panel hides behind it: its last control scrolls clear of the dock.
+  const last = page.locator(".sheet.settings button").last();
+  await last.scrollIntoViewIfNeeded();
+  const dockTop = (await page.locator(".dock").boundingBox())!.y;
+  const lastBox = (await last.boundingBox())!;
+  expect(lastBox.y + lastBox.height).toBeLessThanOrEqual(dockTop + 40);
+});
+
 test("the bottom menu stays on screen, even with a panel open", async ({ page }) => {
   await mockApi(page);
   await quiet(page);

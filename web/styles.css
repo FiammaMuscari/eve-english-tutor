@@ -227,6 +227,15 @@ main { flex: 1; display: flex; flex-direction: column; }
   transform: translateZ(0); backface-visibility: hidden; isolation: isolate;
 }
 .dock .mic { margin: -34px 4px 2px; }
+/* Fixed, not sticky: the stage's own rule (position: relative on its children) used to win, and
+   the dock scrolled away whenever a long line or an open panel made the page taller. */
+.stage > .dock {
+  position: fixed; left: 0; right: 0; bottom: calc(8px + env(safe-area-inset-bottom));
+  margin: 0 auto; width: min(488px, calc(100% - 24px)); z-index: 20;
+}
+/* Room at the bottom so the last line and any open panel scroll clear of the dock. */
+.stage:not(.start) { padding-bottom: 132px; }
+.sheet { scroll-margin-bottom: 140px; }
 .icon {
   --tint: var(--accent-soft); --tint-ink: var(--accent); --r: 58% 42% 55% 45% / 50% 58% 42% 50%;
   border: 0; background: none; width: 62px; flex: none; display: flex; flex-direction: column; align-items: center;
