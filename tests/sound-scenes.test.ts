@@ -92,12 +92,19 @@ describe("sentences (Kokoro clips)", () => {
     ]);
   });
 
-  it("cuts a very long later sentence near its middle comma", () => {
-    const parts = sentences(
-      "Great answer. When you travel abroad for work, it really helps to learn a few polite phrases, because people notice the effort and they relax.",
-    );
-    expect(parts.length).toBe(3);
-    for (const p of parts.slice(1)) expect(p.length).toBeLessThanOrEqual(90);
+  it("grows clips gradually, so each is ready before the one before ends", () => {
+    const text =
+      "Great answer. When you travel abroad for work, it really helps to learn a few polite phrases, because people notice the effort and they relax.";
+    const parts = sentences(text);
+    expect(parts.join(" ")).toBe(text);
+    expect(parts.length).toBeGreaterThanOrEqual(3);
+    for (let i = 1; i < parts.length; i++)
+      expect(parts[i]!.length).toBeLessThanOrEqual(Math.max(70, parts[i - 1]!.length * 1.4));
+  });
+
+  it("leaves a long clip whole when it has no comma to cut at", () => {
+    const text = "Hi. This one goes on and on without a single comma for quite a long while indeed.";
+    expect(sentences(text)).toEqual(["Hi. This one goes on and on without a single comma for quite a long while indeed."]);
   });
 
   it("never loses text", () => {
