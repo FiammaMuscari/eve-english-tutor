@@ -29,8 +29,9 @@ export function turnPause(text: string, practice: string | boolean = false): num
   // A sentence left hanging: they're still thinking.
   if (UNFINISHED.test(t)) return 3600;
   // A short start ("Yes", "I think so") often goes on: a bit more room.
-  if (t.split(/\s+/).length < 4) return 2600;
-  return 2200;
+  if (t.split(/\s+/).length < 4) return 2000;
+  // A finished thought: answer quickly, a natural turn-taking gap (a hanging one still gets 3.6 s).
+  return 1600;
 }
 
 /** Hands-free closes the mic after this long with nothing said at all. */

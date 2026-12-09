@@ -377,6 +377,131 @@ export async function speak(text: string, useServer: boolean, onStart?: (metered
 }
 
 /**
+ * Speaks a reply while it's still being written: push each finished sentence as it arrives,
+ * then end(). The first clip starts as soon as the first sentence is in, not when the whole reply
+ * is done, and each next clip is made while the current one plays. Resolves (end) when all is said.
+ */
+export function speakLive(useServer: boolean, onStart?: (metered: boolean) => void) {
+  stopSpeaking();
+  const gen = speechGen;
+  const queue: string[] = [];
+  let closed = false;
+  let wake = null as (() => void) | null;
+  let first = true;
+  async function* parts() {
+    for (;;) {
+      if (queue.length) yield queue.shift()!;
+      else if (closed) return;
+      else await new Promise<void>((r) => (wake = r));
+    }
+  }
+  let done: Promise<void> | null = null;
+  const start = () => {
+    if (done || micOpen) return;
+    speakingNow = true;
+    done = speakParts(parts(), useServer, gen, onStart).finally(() => {
+      if (gen === speechGen) {
+        speakingNow = false;
+        lastSpeechEnd = performance.now();
+      }
+    });
+  };
+  return {
+    push(text: string) {
+      const clean = cleanForSpeech(text);
+      if (!clean || gen !== speechGen) return;
+      queue.push(...sentences(clean, first));
+      first = false;
+      start();
+      wake?.();
+    },
+    end(): Promise<void> {
+      closed = true;
+      wake?.();
+      return done ?? Promise.resolve();
+    },
+  };
+}
+
+/** Clips for parts that arrive over time: fetched one after another, ahead of playback. */
+async function speakParts(source: AsyncIterable<string>, useServer: boolean, gen: number, onStart?: (metered: boolean) => void) {
+  const stopped = () => gen !== speechGen || micOpen;
+  const sound: Sound = getSound();
+  const halt = new AbortController();
+  type Clip = { text: string; blob: Promise<Blob | null> };
+  const ready: Clip[] = [];
+  let more = null as (() => void) | null;
+  let finished = false;
+  let serverOk = useServer && sound.quality === "natural";
+  // Producer: each part's clip, made in order (one request at a time keeps the server's CPU on
+  // the next clip, not on several at once).
+  void (async () => {
+    let previous: Promise<unknown> = Promise.resolve();
+    for await (const text of source) {
+      if (stopped()) break;
+      const after = previous;
+      const blob = (async () => {
+        await after;
+        if (!serverOk || stopped()) return null;
+        try {
+          for await (const b of serverClips([text], sound, halt.signal)) return b;
+        } catch (err) {
+          if (!stopped()) console.warn("Kokoro didn't answer in time; the device voice says the rest", err);
+          serverOk = false;
+        }
+        return null;
+      })();
+      previous = blob;
+      ready.push({ text, blob });
+      more?.();
+    }
+    finished = true;
+    more?.();
+  })();
+  let spoken = 0;
+  try {
+    for (let i = 0; ; i++) {
+      while (i >= ready.length && !finished) await new Promise<void>((r) => (more = r));
+      if (i >= ready.length || stopped()) return;
+      const { text, blob } = ready[i]!;
+      const audio = await blob;
+      if (stopped()) return;
+      if (audio) await playBlob(audio, sound.volume, spoken ? undefined : onStart);
+      else await speakDevice(text, sound, gen, spoken ? undefined : onStart);
+      spoken++;
+    }
+  } finally {
+    halt.abort();
+  }
+}
+
+/** One line in the device's own voice (when the server's can't answer). */
+async function speakDevice(clean: string, sound: Sound, gen: number, onStart?: (metered: boolean) => void) {
+  const synth = deviceVoice();
+  if (!synth || typeof SpeechSynthesisUtterance === "undefined") return;
+  const voice = await englishVoice(sound.voice.startsWith("b") ? "gb" : "us");
+  const sinceCancel = performance.now() - lastCancel;
+  if (sinceCancel < 200) await sleep(200 - sinceCancel); // let a cancel() settle (Android)
+  if (gen !== speechGen || micOpen) return;
+  const u = new SpeechSynthesisUtterance(clean);
+  u.lang = voice?.lang ?? "en-US";
+  if (voice) u.voice = voice;
+  u.rate = 0.97 * sound.speed;
+  u.volume = sound.volume;
+  await new Promise<void>((resolve) => {
+    const limit = setTimeout(resolve, 4000 + (clean.length * 90) / sound.speed);
+    const done = () => {
+      clearTimeout(limit);
+      resolve();
+    };
+    u.onstart = () => onStart?.(false);
+    u.onend = done;
+    u.onerror = done;
+    synth.speak(u);
+  });
+}
+
+/**
  * The nicest English voice this browser has. Browsers load their voice list asynchronously, and
  * an utterance spoken before it arrives uses the system default voice: on a Spanish computer
  * that's a Spanish voice reading English. So wait for the list (briefly), then rank the voices:

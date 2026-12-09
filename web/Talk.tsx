@@ -14,6 +14,7 @@ import {
   type Engine,
   type Heard,
   type Listener,
+  speakLive,
   type VoiceStatus,
   type WordScore,
 } from "./voice";
@@ -66,6 +67,9 @@ function saveAttempt(text: string, attempt: Attempt) {
   localStorage.setItem(ATTEMPTS_KEY, JSON.stringify([...attempts].slice(-60)));
 }
 
+/** A reply as it's spoken: an opening quote may lose its pair only once the reply is complete. */
+const spokenForm = (text: string) => text.replace(/^"/, "");
+
 /** Long lines get a smaller font, not more height: the screen keeps its places. */
 const lineSize = (text?: string) => (!text ? "" : text.length > 200 ? "longer" : text.length > 110 ? "long" : "");
 
@@ -82,10 +86,11 @@ type Pace = keyof typeof PACES;
 /** After a clean pass: time to see your green words before the next phrase. */
 const PASS_PAUSE_MS = 2500;
 /**
- * Room between Flamingo's last word and the mic opening by itself: a breath to get ready, and it
- * never records its own voice. The mic then waits for your voice (it says so) before it counts.
+ * Room between Flamingo's last word and the mic opening by itself. Short, so an answer that comes
+ * right away isn't cut (the mic already waits out the echo of Flamingo's voice, voice.ts), and it
+ * then simply waits for your voice.
  */
-const MIC_GAP_MS = 1500;
+const MIC_GAP_MS = 300;
 const CHEERS = ["Nice! 🎉", "Great job! ✨", "Spot on! 🎯", "Nailed it! 🔥", "Awesome! 💪", "Love it! 🦩", "Smooth! 😎"];
 
 /** The target phrase, each word colored by how well it was said (missed words in red, crossed). */
@@ -525,14 +530,15 @@ export function Talk({ active = true }: { active?: boolean }) {
   const target = practice ? drill?.phrase : lastFlamingo ? PHRASE_RE.exec(lastFlamingo.text)?.[1]?.trim() : undefined;
   const activeEngine: Engine = engine === "whisper" && !voice.stt && browserSttAvailable() ? "browser" : engine;
 
+  // Speaking comes before thinking: Flamingo starts talking while the rest of its reply is written.
   const mode: Mode = listening
     ? "listening"
     : transcribing
       ? "transcribing"
-      : busy
-        ? "thinking"
-        : speaking
-          ? "speaking"
+      : speaking
+        ? "speaking"
+        : busy
+          ? "thinking"
           : "idle";
 
   // Topic chats (Charla, Trabajo, Viajes, Comida): "Siguiente" shows the solution and the next
@@ -627,13 +633,41 @@ export function Talk({ active = true }: { active?: boolean }) {
     return r.text;
   }
 
-  // When Flamingo finishes a reply, read it aloud, then (hands-free) open the mic. Pronunciar never
-  // talks to the agent: its phrases and scores are all in the app.
+  /**
+   * Flamingo speaks its reply while it's still being written: each finished sentence goes to the
+   * voice right away, so there's no silence waiting for the whole reply. `before` is the reply
+   * that was on screen when the turn started (never read again).
+   */
+  const liveReply = useRef<{ before?: string; id?: string; said: number; speaker?: ReturnType<typeof speakLive> } | null>(null);
   useEffect(() => {
+    const l = liveReply.current;
+    if (!busy || !l || !voiceOn || retrying.current || !lastFlamingo || lastFlamingo.id === l.before) return;
+    if (l.id !== lastFlamingo.id) Object.assign(l, { id: lastFlamingo.id, said: 0, speaker: undefined });
+    // Up to the last finished sentence ("…. " / "…? "): the rest may still change.
+    const text = spokenForm(lastFlamingo.text);
+    let end = 0;
+    for (const m of text.matchAll(/[.!?…]+["”')\]]*\s/g)) end = m.index + m[0].length;
+    if (end <= l.said) return;
+    l.speaker ??= speakLive(voice.tts, (metered) => setSpeaking(metered ? "metered" : "synthetic"));
+    l.speaker.push(text.slice(l.said, end));
+    l.said = end;
+  }, [lastFlamingo?.text, busy]);
+
+  // When Flamingo finishes a reply, say what's left of it, then (hands-free) open the mic.
+  // Pronunciar never talks to the agent: its phrases and scores are all in the app.
+  useEffect(() => {
+    if (prevStatus.current !== "busy" && agent.status === "busy")
+      liveReply.current = { before: lastFlamingo?.id, said: 0 };
     if (prevStatus.current === "busy" && agent.status === "idle" && lastFlamingo && !retrying.current) {
       const myRound = round.current;
+      const l = liveReply.current;
+      liveReply.current = null;
       void (async () => {
-        await say(lastFlamingo.text);
+        if (l?.speaker && l.id === lastFlamingo.id) {
+          l.speaker.push(spokenForm(lastFlamingo.text).slice(l.said));
+          await l.speaker.end();
+          setSpeaking(false);
+        } else await say(lastFlamingo.text);
         await autoListen(myRound);
       })();
     }
@@ -654,6 +688,8 @@ export function Talk({ active = true }: { active?: boolean }) {
   async function retryTurn() {
     setSlow(false);
     retrying.current = true; // the cancelled turn going idle must not replay the old line
+    liveReply.current = null;
+    stopSpeaking();
     try {
       await agent.cancel();
     } catch {

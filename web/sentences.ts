@@ -7,7 +7,7 @@
  *   wait between sentences;
  * - tiny bits ("Nice!") are glued to the next sentence: fewer gaps between clips.
  */
-export function sentences(text: string) {
+export function sentences(text: string, cutFirst = true) {
   const parts = text.match(/[^.!?…]+[.!?…]+["”')\]]*|[^.!?…]+$/g) ?? [text];
   const out: string[] = [];
   for (const raw of parts) {
@@ -17,7 +17,7 @@ export function sentences(text: string) {
     else out.push(s);
   }
   const first = out[0];
-  const cut = first && first.length > 45 ? /^(.{12,60}?[,;:])\s+(.+)$/s.exec(first) : null;
+  const cut = cutFirst && first && first.length > 45 ? /^(.{12,60}?[,;:])\s+(.+)$/s.exec(first) : null;
   if (cut) out.splice(0, 1, cut[1]!, cut[2]!);
   for (let i = 1; i < out.length; i++) {
     const s = out[i]!;
