@@ -19,7 +19,13 @@ export const grade = (p: number) => (p >= 0.8 ? "good" : p >= 0.55 ? "ok" : "bad
 export const PASS = 0.7;
 
 /** How a spoken attempt matched the target phrase: per target word, its score or null if missed. */
-export type Attempt = { target: string; marks: (number | null)[]; score: number };
+export type Attempt = {
+  target: string;
+  marks: (number | null)[];
+  score: number;
+  /** What the literal ear spelled out, to show next to the phrase. */
+  heard?: string;
+};
 
 const ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
 const TENS = "_ _ twenty thirty forty fifty sixty seventy eighty ninety".split(" ");
@@ -73,8 +79,68 @@ export const phraseWords = (target: string) =>
     .flatMap((x) => spellOut(x))
     .filter((x) => norm(x));
 
+/** A word as the literal ear spells it: doubled letters collapse ("coffee" → "cofe"). */
+const collapse = (w: string) => norm(w).replace(/(.)\1+/g, "$1");
+
+function distance(a: string, b: string) {
+  let prev = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    const row = [i];
+    for (let j = 1; j <= b.length; j++)
+      row[j] = Math.min(prev[j]! + 1, row[j - 1]! + 1, prev[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1));
+    prev = row;
+  }
+  return prev[b.length]!;
+}
+
+/** How close a literally-heard word is to the expected one, 0..1 ("tre" vs "three" → 0.75). */
+export function likeness(heard: string, expected: string) {
+  const a = collapse(heard);
+  const b = collapse(expected);
+  if (!a || !b) return 0;
+  return a === b ? 1 : 1 - distance(a, b) / Math.max(a.length, b.length);
+}
+
+/**
+ * The literal ear spells what it hears, so a word can be almost right: "tre" for "three" (the
+ * th), "cap" for "cup". Pair words by spelling likeness, in order; a near miss scores below a
+ * clean word, a far one counts as not said. It sometimes runs two words together
+ * ("treo'clock"): a heard word may also cover two of the phrase's words.
+ */
+function compareLiteral(t: string[], heardWords: string[]): (number | null)[] {
+  const n = t.length;
+  const m = heardWords.length;
+  const sim = t.map((tw) => heardWords.map((hw) => likeness(hw, tw)));
+  const pair = t.map((tw, i) => heardWords.map((hw) => (i + 1 < n ? likeness(hw, tw + t[i + 1]) : 0)));
+  const mark = (s: number) => (s === 1 ? 0.95 : s * 0.8);
+  const best = Array.from({ length: n + 2 }, () => new Array<number>(m + 1).fill(0));
+  const one = (i: number, j: number) => (sim[i]![j]! >= 0.5 ? sim[i]![j]! + best[i + 1]![j + 1]! : -1);
+  const two = (i: number, j: number) => (pair[i]![j]! >= 0.6 ? 2 * pair[i]![j]! + best[i + 2]![j + 1]! : -1);
+  for (let i = n - 1; i >= 0; i--)
+    for (let j = m - 1; j >= 0; j--)
+      best[i]![j] = Math.max(best[i + 1]![j]!, best[i]![j + 1]!, one(i, j), two(i, j));
+  const marks: (number | null)[] = new Array(n).fill(null);
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (best[i]![j] === two(i, j) && two(i, j) > one(i, j)) {
+      marks[i] = marks[i + 1] = mark(pair[i]![j]!);
+      i += 2;
+      j++;
+    } else if (best[i]![j] === one(i, j)) {
+      marks[i++] = mark(sim[i - 1]![j]!);
+      j++;
+    } else if (best[i + 1]![j]! >= best[i]![j + 1]!) i++;
+    else j++;
+  }
+  return marks;
+}
+
 export function compare(target: string, heard: Heard): Attempt {
   const t = phraseWords(target);
+  if (heard.literal) {
+    const marks = compareLiteral(t, heard.text.split(/\s+/).flatMap(spellOut).filter((w) => norm(w)));
+    const score = marks.reduce<number>((a, p) => a + (p ?? 0), 0) / Math.max(1, t.length);
+    return { target: t.join(" "), marks, score, heard: heard.text };
+  }
   const h: WordScore[] = spelled(
     heard.words?.length
       ? heard.words

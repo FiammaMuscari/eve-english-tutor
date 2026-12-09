@@ -54,6 +54,9 @@ export const NEW_LEARNER = {
 
 /** Answers the app's server calls, so the tests need no agent, model or voice server. */
 export async function mockApi(page: Page, progress: object = MEASURED) {
+  // The literal ear's model (~90 MB from Hugging Face) stays out of these tests: practice falls
+  // back to the browser's recognizer, which the tests fake. e2e/literal.spec.ts covers the model.
+  await page.route(/huggingface\.co|hf\.co/, (route) => route.abort());
   await page.route("**/eve/v1/**", (route) => {
     const url = new URL(route.request().url());
     const json = (body: unknown) => route.fulfill({ json: body });

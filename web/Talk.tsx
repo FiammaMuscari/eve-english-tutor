@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { useEveAgent } from "eve/react";
 import { CapybaraArt, FlamingoArt, LagoonArt, LeavesArt } from "./art";
 import { ChatIcon, MicIcon, RestartIcon, SkipIcon, SlidersIcon, SpeakerIcon, StopIcon, TapHand, TypeIcon } from "./icons";
@@ -22,6 +22,7 @@ import { compare, grade, isEcho, norm, PASS, phraseWords, type Attempt } from ".
 import { setSound, SPEEDS, useSound, VOICES } from "./sound";
 import { useInstall } from "./install";
 import { useWakeLock } from "./device";
+import { literalState, onLiteralState, preloadLiteral } from "./literal";
 
 type Part = { type: string; text?: string; id?: string };
 type Msg = { id: string; role: string; parts: Part[] };
@@ -98,6 +99,11 @@ function AttemptView({ attempt, onWord }: { attempt: Attempt; onWord: (w: string
           </span>
         );
       })}
+      {attempt.heard && (
+        <span className="heard-literal">
+          Escuché: <i>«{attempt.heard}»</i>
+        </span>
+      )}
     </span>
   );
 }
@@ -488,6 +494,11 @@ export function Talk({ active = true }: { active?: boolean }) {
   const lastMine = lastUser && NEXT_RE.test(lastUser.text) ? undefined : [...messages].reverse().find((m) => m.role === "user");
   // Pronunciation practice: the app picks each phrase; in chat, Flamingo may ask with Say: "…".
   const practice = sessionTopic === "pronunciation";
+  // Practice listens with the literal ear once it's on this device (literal.ts).
+  const literal = useSyncExternalStore(onLiteralState, literalState);
+  useEffect(() => {
+    if (practice) preloadLiteral();
+  }, [practice]);
   const target = practice ? drill?.phrase : lastFlamingo ? PHRASE_RE.exec(lastFlamingo.text)?.[1]?.trim() : undefined;
   const activeEngine: Engine = engine === "whisper" && !voice.stt && browserSttAvailable() ? "browser" : engine;
 
@@ -844,7 +855,7 @@ export function Talk({ active = true }: { active?: boolean }) {
       setLive("");
       try {
         listener.current = await startListening(
-          activeEngine,
+          practice && literalState().status === "ready" ? "literal" : activeEngine,
           (text) => {
             setLive(text);
             liveAt.current = { text, at: performance.now() };
@@ -1103,6 +1114,9 @@ export function Talk({ active = true }: { active?: boolean }) {
       {practice ? (
         <div className="practice" aria-live="polite">
           <span className="practice-label">🎯 Di esta frase en voz alta</span>
+          {literal.status === "loading" && (
+            <span className="literal-status">Preparando el oído preciso… {Math.round(literal.progress * 100)}%</span>
+          )}
           {drill ? (
             <span key={drill.phrase} className="phrase fade">
               {drill.meaning && <span className="meaning">{drill.meaning}</span>}

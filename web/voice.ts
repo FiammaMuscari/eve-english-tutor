@@ -13,9 +13,11 @@ import { Transcript, type RecognitionResult } from "./transcript";
 import { isMobile } from "./device";
 import { meterAudio, meterMic, meterStream, stopMeter } from "./meter";
 import { getSound, type Sound } from "./sound";
+import { transcribeLiteral } from "./literal";
 
 export type VoiceStatus = { stt: boolean; tts: boolean; ttsEngine?: "local" | "server" };
-export type Engine = "whisper" | "browser";
+/** "literal": wav2vec2 on this device, practice only (literal.ts). */
+export type Engine = "whisper" | "browser" | "literal";
 
 export async function getVoiceStatus(): Promise<VoiceStatus> {
   try {
@@ -41,6 +43,8 @@ export type Heard = {
    * here later (colors and pronunciation stats fill in after the message is already sent).
    */
   scoring?: Promise<Heard | null>;
+  /** Spelled as it sounded (the literal ear): compare letters, not just whole words. */
+  literal?: boolean;
 };
 
 export type StopOptions = {
@@ -85,7 +89,17 @@ export async function startListening(
   stopSpeaking();
   while (speakingNow || performance.now() < lastSpeechEnd + ECHO_TAIL_MS)
     await sleep(Math.max(40, lastSpeechEnd + ECHO_TAIL_MS - performance.now()));
-  const inner = await (engine === "whisper" ? startRecorder(onInterim) : startBrowserRecognition(onInterim, onFail));
+  const inner = await (engine === "whisper"
+    ? startRecorder(onInterim, (blob, o) => transcribe(blob, o.language), true)
+    : engine === "literal"
+      ? startRecorder(
+          onInterim,
+          (blob) => transcribeLiteral(blob),
+          // Phones can't share the mic with Chrome's recognizer: no live words there, the meter
+          // tells when you stop talking.
+          !isMobile,
+        )
+      : startBrowserRecognition(onInterim, onFail));
   micOpen = true;
   return {
     stop(options) {
@@ -144,15 +158,22 @@ function livePreview(onInterim: (text: string) => void) {
   };
 }
 
-async function startRecorder(onInterim: (text: string) => void): Promise<Listener> {
+/** Records the mic and reads it afterwards (Whisper on this PC, or the literal ear). */
+async function startRecorder(
+  onInterim: (text: string) => void,
+  read: (blob: Blob, options: StopOptions) => Promise<Heard | null>,
+  preview_ = true,
+): Promise<Listener> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
   });
   let preview = "";
-  const stopPreview = livePreview((text) => {
-    preview = text;
-    onInterim(text);
-  });
+  const stopPreview = preview_
+    ? livePreview((text) => {
+        preview = text;
+        onInterim(text);
+      })
+    : () => {};
   meterStream(stream);
   const recorder = new MediaRecorder(stream);
   const chunks: Blob[] = [];
@@ -174,7 +195,7 @@ async function startRecorder(onInterim: (text: string) => void): Promise<Listene
           release();
           const blob = new Blob(chunks, { type: recorder.mimeType });
           if (blob.size < 2000) return resolve(null);
-          const scoring = transcribe(blob, options.language);
+          const scoring = read(blob, options);
           const quick = preview.replace(/\s+/g, " ").trim();
           if (options.fast && quick) return resolve({ text: quick, scoring: scoring.catch(() => null) });
           scoring.then(resolve, reject);

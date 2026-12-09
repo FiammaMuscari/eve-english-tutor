@@ -641,3 +641,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .review-next.held::after { display: none; }
 @keyframes drain { to { transform: scaleX(0); } }
 .hint { color: var(--muted); font-size: 15px; font-weight: 700; animation: breathe 2.4s ease-in-out infinite; }
+
+/* The literal ear: what it heard, under the colored phrase; its one-time download, quietly */
+.heard-literal { display: block; margin-top: 4px; font-size: 13px; color: var(--muted); }
+.heard-literal i { font-style: normal; color: var(--ink); }
+.literal-status { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }

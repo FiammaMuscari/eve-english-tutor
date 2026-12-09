@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compare, grade, isEcho, norm, PASS, spellOut } from "../web/practice";
+import { compare, grade, isEcho, likeness, norm, PASS, spellOut } from "../web/practice";
 
 const heard = (pairs: [string, number][]) => ({
   text: pairs.map(([w]) => w).join(" "),
@@ -97,5 +97,36 @@ describe("numbers: the mic writes digits, the phrase spells them", () => {
   });
   it("a phrase written with digits matches the words said", () => {
     expect(compare("I wake up at 7 am", heard("I wake up at seven am")).score).toBeCloseTo(0.9);
+  });
+});
+
+describe("the literal ear (wav2vec2 spells what it hears)", () => {
+  // Real outputs of Xenova/wav2vec2-base-960h on Flamingo's own voice.
+  const literal = (text: string) => ({ text, literal: true as const });
+  it("passes a clean phrase even with doubled letters collapsed", () => {
+    expect(compare("See you at three o'clock.", literal("se you at thre o'clock")).score).toBeGreaterThan(0.9);
+    expect(compare("I would like a cup of coffee, please.", literal("i would like a cup of cofe please")).score).toBeGreaterThan(0.9);
+  });
+  it("catches what Chrome would have fixed: tree for three, cap for cup, plies for please", () => {
+    const a = compare("I would like a cup of coffee, please.", literal("i would like a cap of cofe plies"));
+    expect(grade(a.marks[4]!)).toBe("bad"); // cup → cap
+    expect(grade(a.marks[7]!)).toBe("bad"); // please → plies
+    const b = compare("See you at three o'clock.", literal("se you at tre o'clock"));
+    expect(grade(b.marks[3]!)).not.toBe("good"); // three → tre: the th is missing
+    expect(likeness("tink", "think")).toBeLessThan(1);
+  });
+  it("counts a missing word as not said", () => {
+    expect(compare("I think it is very nice", literal("i it is nice")).marks).toEqual([0.95, null, 0.95, 0.95, null, 0.95]);
+  });
+});
+
+describe("the literal ear runs words together", () => {
+  const literal = (text: string) => ({ text, literal: true as const });
+  it("one heard word can cover two of the phrase's words", () => {
+    const a = compare("See you at three o'clock.", literal("se you at threo'clock"));
+    expect(a.marks.every((m) => m !== null)).toBe(true);
+    expect(a.score).toBeGreaterThan(PASS);
+    const b = compare("See you at three o'clock.", literal("se you at treo'clock"));
+    expect(grade(b.marks[3]!)).not.toBe("good");
   });
 });
