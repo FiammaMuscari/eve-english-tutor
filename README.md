@@ -42,8 +42,9 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
 - **Pronunciar**: short, modern phrases at your level, aimed at the sounds you miss. Say one,
   every word is scored, and you get instant feedback before the next one. Hands-free: the mic
   opens by itself after Flamingo speaks.
-- **Topics**: free chat, small talk, work, travel, food, or pronunciation practice (each one is an
-  eve skill).
+- **Four ways in**: free chat, pronunciation practice, small talk, or work (each one is an eve
+  skill). Travel, food, shopping, health and the rest are skills too: Flamingo moves into them
+  when the conversation goes there.
 - **It gets to know you**: say you work in a professional kitchen and you get kitchen English;
   say you're a developer and you get stand-ups and pull requests. Your job and interests shape
   the questions, the role-plays, the tips and the slang. No form to fill in: it listens.

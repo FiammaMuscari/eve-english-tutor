@@ -51,6 +51,53 @@ export interface SessionSummary {
   turns?: number;
 }
 
+const ES_WORDS = new Set(
+  "el la los las un una unos unas de del al que y en es son me te se lo le nos mi tu su con por para muy mucho mucha más pero como cuando qué cómo está estoy estar ser soy eres tengo tener hace hacer hay algo alguien todo nada aquí hoy".split(" "),
+);
+const EN_WORDS = new Set(
+  "the a an to of and is are am i you he she it we they my your his her our this that in on at for with do does did have has had not be was were can will would so very up out about get got".split(" "),
+);
+
+/** True for text written in Spanish: its accents and marks, or more Spanish little words than English ones. */
+export function looksSpanish(text: string) {
+  if (/[¿¡ñáéíóú]/i.test(text)) return true;
+  let es = 0;
+  let en = 0;
+  for (const w of text.toLowerCase().match(/[a-z']+/g) ?? []) {
+    if (ES_WORDS.has(w)) es++;
+    if (EN_WORDS.has(w)) en++;
+  }
+  return es > en;
+}
+
+const plain = (s: string) => s.toLowerCase().replace(/[^a-zñáéíóúü ]+/g, " ").replace(/\s+/g, " ").trim();
+/** Word-by-word translations from Spanish that pass for English: never something to learn. */
+const CALQUE = /\b(it costs me|costs me a lot|i have \d+ years|i have (hungry|thirsty|cold|hot|sleep|reason)|i am agree|make a photo|in this moment)\b/i;
+
+/**
+ * The expressions to learn, tidy: always the natural English on one side and its Spanish meaning
+ * on the other. The small model sometimes saves them the other way round, saves the learner's own
+ * wrong sentence, or saves the same thing twice: those are swapped back, dropped and merged here.
+ */
+export function cleanVocab(vocab: VocabItem[], mistakes: Pick<Mistake, "original">[] = []): VocabItem[] {
+  const wrong = new Set(mistakes.map((m) => plain(m.original)));
+  const out: VocabItem[] = [];
+  for (const raw of vocab) {
+    const swapped = looksSpanish(raw.term) && !looksSpanish(raw.meaning);
+    const item = swapped ? { ...raw, term: raw.meaning, meaning: raw.term } : raw;
+    const term = plain(item.term);
+    if (!term || looksSpanish(item.term) || wrong.has(term) || CALQUE.test(item.term)) continue;
+    const meaning = plain(item.meaning);
+    // The same thing saved twice: the later one is the corrected one. Same English always counts; the same
+    // Spanish only for an entry saved the other way round (its twin is the literal attempt at that Spanish),
+    // since two different expressions can share a meaning ("awesome" and "great").
+    const twin = out.findIndex((o) => plain(o.term) === term || (swapped && meaning && plain(o.meaning) === meaning));
+    if (twin >= 0) out[twin] = { ...item, box: out[twin]!.box ?? item.box, due: out[twin]!.due ?? item.due };
+    else out.push(item);
+  }
+  return out;
+}
+
 /** What each app topic id means, in English, for the session list. */
 const TOPIC_NAMES: Record<string, string> = {
   "": "a free chat",
@@ -361,12 +408,12 @@ export function recordVocabUse(data: FlamingoData, said: string, at = new Date()
  */
 export function reviewQueue(data: FlamingoData, day = today()) {
   const words = dueOn(data.pronunciation.filter((p) => !isLearned(p)), day).sort((a, b) => b.count - a.count);
-  const vocab = dueOn(data.vocab.filter((v) => !isLearned(v)), day);
+  const vocab = dueOn(cleanVocab(data.vocab, data.mistakes).filter((v) => !isLearned(v)), day);
   return {
     words: words.slice(0, 4).map((w) => w.word),
     vocab: vocab.slice(0, 3).map((v) => ({ term: v.term, meaning: v.meaning })),
     due: words.length + vocab.length,
-    learned: data.pronunciation.filter(isLearned).length + data.vocab.filter(isLearned).length,
+    learned: data.pronunciation.filter(isLearned).length + cleanVocab(data.vocab, data.mistakes).filter(isLearned).length,
   };
 }
 
@@ -399,7 +446,7 @@ export function progressSummary(data: FlamingoData) {
     review: reviewQueue(data),
     topCategories,
     recentMistakes: data.mistakes.slice(-8),
-    recentVocab: data.vocab.slice(-8),
+    recentVocab: cleanVocab(data.vocab, data.mistakes).slice(-8),
     lastSession: data.sessions.at(-1) ?? null,
     todaysChallenge: data.challenges.find((c) => c.date === today()) ?? null,
     currentPlan: data.plans.at(-1) ?? null,

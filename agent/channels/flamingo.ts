@@ -1,6 +1,6 @@
 import { defineChannel, GET, POST } from "eve/channels";
 import { spanishMarks } from "../lib/spanish";
-import { markPracticed, progressSummary, readData, recordSessionEnd, recordSpeech, today, updateData } from "../lib/store";
+import { cleanVocab, markPracticed, progressSummary, readData, recordSessionEnd, recordSpeech, today, updateData } from "../lib/store";
 import { clampSpeed, isVoiceId, loadKokoro, synthesizeWav } from "../lib/tts";
 
 /**
@@ -60,7 +60,7 @@ export default defineChannel({
       return Response.json({
         ...progressSummary(data),
         mistakes: data.mistakes,
-        vocab: data.vocab,
+        vocab: cleanVocab(data.vocab, data.mistakes),
         sessions: data.sessions,
         practiceDays: data.practiceDays,
         challenges: data.challenges.slice(-14),

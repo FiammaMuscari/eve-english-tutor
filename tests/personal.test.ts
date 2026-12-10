@@ -117,7 +117,7 @@ describe("spaced review of hard words and taught expressions", () => {
 
   it("using a taught expression moves its review on, and only due ones are listed", async () => {
     const d = await fresh();
-    const item = (term: string) => ({ id: term, at: "", term, meaning: "m", example: "" });
+    const item = (term: string) => ({ id: term, at: "", term, meaning: `significado de ${term}`, example: "" });
     d.vocab = [item("call it a day"), item("swamped"), item("on the fence")];
     expect(reviewQueue(d, "2026-12-01").vocab.map((v) => v.term)).toEqual(["call it a day", "swamped", "on the fence"]);
     expect(recordVocabUse(d, "I'm swamped so let's call it a day", noon("2026-12-01"))).toBe(2);
@@ -161,5 +161,54 @@ describe("something current to talk about", () => {
   it("returns at most four", () => {
     const many = Array.from({ length: 10 }, (_, i) => ({ normalizedtitle: `Show ${i}`, description: "TV series" }));
     expect(talkable(many)).toHaveLength(4);
+  });
+});
+
+describe("the expressions to learn stay tidy", () => {
+  const v = (term: string, meaning: string, extra: object = {}) => ({ id: term, at: "", term, meaning, example: "", ...extra });
+
+  it("puts English and Spanish back on their sides, and drops the learner's own wrong sentence", async () => {
+    const { cleanVocab } = await import("../agent/lib/store");
+    const tidy = cleanVocab(
+      [
+        v("It costs me a lot to speak quickly", "me cuesta mucho hablar rápido"),
+        v("Me cuesta mucho hablar rápido", "I find it hard to speak quickly"),
+        v("It's great to meet you", "Es genial conocerte"),
+      ],
+      [],
+    );
+    expect(tidy.map((t) => [t.term, t.meaning])).toEqual([
+      ["I find it hard to speak quickly", "Me cuesta mucho hablar rápido"],
+      ["It's great to meet you", "Es genial conocerte"],
+    ]);
+  });
+
+  it("drops a term that is one of their logged mistakes, or Spanish on both sides", async () => {
+    const { cleanVocab } = await import("../agent/lib/store");
+    const tidy = cleanVocab(
+      [v("I go yesterday", "fui ayer"), v("tengo hambre", "tener ganas de comer"), v("call it a day", "terminar por hoy")],
+      [{ original: "I go yesterday." }],
+    );
+    expect(tidy.map((t) => t.term)).toEqual(["call it a day"]);
+  });
+
+  it("merges twins, keeping the corrected wording and the review already done", async () => {
+    const { cleanVocab } = await import("../agent/lib/store");
+    const tidy = cleanVocab([
+      v("I struggle to speak fast", "me cuesta hablar rápido", { box: 2, due: "2026-12-20" }),
+      v("Me cuesta hablar rápido", "I find it hard to speak fast"),
+      v("Swamped", "con muchísimo trabajo"),
+      v("swamped", "desbordado"),
+      v("awesome", "genial"),
+      v("great", "genial"),
+    ]);
+    expect(tidy.map((t) => t.term)).toEqual(["I find it hard to speak fast", "swamped", "awesome", "great"]);
+    expect(tidy[0]).toMatchObject({ box: 2, due: "2026-12-20" });
+  });
+
+  it("tells Spanish from English", async () => {
+    const { looksSpanish } = await import("../agent/lib/store");
+    for (const s of ["Me cuesta mucho hablar rápido", "Es genial conocerte", "terminar por hoy", "¿cómo estás?"]) expect(looksSpanish(s), s).toBe(true);
+    for (const s of ["It costs me a lot", "It's great to meet you", "call it a day", "swamped", "no cap"]) expect(looksSpanish(s), s).toBe(false);
   });
 });

@@ -26,8 +26,8 @@ export const analysisSchema = z.object({
   vocab: z
     .array(
       z.object({
-        term: z.string().describe("English word or expression."),
-        meaning: z.string().describe("Meaning in Spanish."),
+        term: z.string().describe("The natural ENGLISH word or expression, exactly as the tutor taught it. Never Spanish, never the learner's wrong version."),
+        meaning: z.string().describe("Its meaning in SPANISH (never English)."),
         example: z.string().describe("Short example sentence in English."),
       }),
     )
@@ -68,7 +68,8 @@ word order, literal translations from Spanish). Words or sentences the learner s
 mistakes: they are questions like "how do you say...". If the English was correct, return an empty list.
 
 vocab: only expressions the TUTOR explicitly taught as an answer or a correction (for example after
-"how do you say..."). Not every phrase the tutor used. The meaning MUST be written in neutral Spanish (no regional slang).
+"how do you say..."). Not every phrase the tutor used. term is ALWAYS the correct, natural English the tutor
+gave (never the Spanish original, never the learner's wrong sentence); meaning is ALWAYS neutral Spanish (no regional slang).
 
 level: the CEFR level (A1-C2) the learner's English shows in THIS turn: range of vocabulary, grammar
 control, sentence length and linking. Judge only what is there; a short answer to a simple question is

@@ -466,7 +466,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 }
 .about-chip.world { color: var(--lilac); font-weight: 800; }
 .review-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.review-list li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.review-list li { display: grid; justify-items: start; gap: 3px; font-size: 14px; }
+.review-list li .muted { padding-left: 13px; }
 .learned { font-weight: 700; font-size: 13px; color: var(--muted); }
 
 /* Today's challenge with the toucan */
@@ -556,7 +557,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 
 /* ---------- Topics ---------- */
 /* Start screen: big pebble cards, one tap starts (same tints as the dock) */
-.topics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; width: 100%; max-width: 360px; padding: 0 4px; }
+.topics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; width: 100%; max-width: 300px; padding: 0 4px; }
 .topic {
   /* colors come from the t-* tint classes (defined with the dock) */
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer;

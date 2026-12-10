@@ -9,8 +9,9 @@ test.describe("start screen", () => {
   test("shows Flamingo, the topics and the settings", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "Flamingo" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Start talking with Flamingo" })).toBeVisible();
-    for (const topic of ["Libre", "Pronunciar", "Charla", "Trabajo", "Viajes", "Comida"])
+    for (const topic of ["Libre", "Pronunciar", "Charla", "Trabajo"])
       await expect(page.getByText(topic, { exact: true })).toBeVisible();
+    await expect(page.locator(".topics .topic")).toHaveCount(4); // few ways in, on purpose
     await expect(page.getByRole("button", { name: "Sonido y ajustes" })).toBeVisible();
   });
 

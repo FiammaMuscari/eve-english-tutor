@@ -9,8 +9,6 @@ const TOPICS = [
   { id: "", label: "Libre", about: null },
   { id: "small-talk", label: "Charla", about: null },
   { id: "work", label: "Trabajo", about: /work|job|office|meeting|boss|colleague|team|project|interview|shift|career|kitchen|cook|chef|rush|service|order|customer/i },
-  { id: "travel", label: "Viajes", about: /trip|travel|airport|flight|fly|plane|board|gate|hotel|visit|vacation|holiday|passport|city|country|beach|luggage|baggage|abroad/i },
-  { id: "restaurant", label: "Comida", about: /food|eat|order|menu|restaurant|caf[eé]|coffee|breakfast|lunch|dinner|dish|table|hungry|drink|waiter|meal|cook|taste|get (you|started)/i },
 ];
 
 /** Checks shared by every Flamingo reply. */

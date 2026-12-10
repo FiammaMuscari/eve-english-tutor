@@ -2,7 +2,7 @@ import { defineHook } from "eve/hooks";
 import { deliveries, parts } from "eve/events";
 import { analyzeTurn } from "../lib/analyze";
 import { isNext, isStart, parseClarity, parseUnclear, stripNotes } from "../lib/markers";
-import { learnAbout, markPracticed, newId, recordSpeech, recordVocabUse, updateData } from "../lib/store";
+import { cleanVocab, learnAbout, markPracticed, newId, recordSpeech, recordVocabUse, updateData } from "../lib/store";
 import type { SpeechSample } from "../lib/proficiency";
 
 /**
@@ -81,6 +81,8 @@ export default defineHook({
           const known = new Set(data.vocab.map((v) => v.term.toLowerCase()));
           for (const v of analysis.vocab)
             if (!known.has(v.term.toLowerCase())) data.vocab.push({ id: newId(), at, ...v });
+          // English on one side, Spanish on the other, nothing twice (also tidies what was saved before).
+          data.vocab = cleanVocab(data.vocab, data.mistakes);
           const facts = new Set(data.profile.map((f) => f.toLowerCase()));
           for (const f of analysis.facts) if (!facts.has(f.toLowerCase())) data.profile.push(f);
           data.profile = data.profile.slice(-30);

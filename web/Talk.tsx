@@ -37,14 +37,15 @@ const SPANISH_NOTE = /\n*\[I said this in Spanish[\s\S]*?\]/g;
 const SPEECH_CHECK = /\n*\[Speech check:([^\]]*)\]/;
 const cleanText = (text: string) => text.replace(SPEECH_CHECK, "").replace(SPANISH_NOTE, "").trim();
 
-/** Practice scenarios. Each one matches a skill in agent/skills/. */
+/**
+ * The ways in, few on purpose: each one matches a skill in agent/skills/. Travel, food and the
+ * other scenes are still skills: Flamingo moves into them when the chat (or your world) goes there.
+ */
 const TOPICS = [
   { id: "", emoji: "🎲", label: "Libre", tint: "t-pink" },
   { id: "pronunciation", emoji: "🎯", label: "Pronunciar", tint: "t-gold" },
   { id: "small-talk", emoji: "☕", label: "Charla", tint: "t-chat" },
   { id: "work", emoji: "💼", label: "Trabajo", tint: "t-lilac" },
-  { id: "travel", emoji: "✈️", label: "Viajes", tint: "t-chat" },
-  { id: "restaurant", emoji: "🍽️", label: "Comida", tint: "t-gold" },
 ];
 
 /** In a chat Flamingo may end with `Say: "…"`: a phrase to repeat, shown as a card and scored. */
@@ -485,7 +486,9 @@ export function Talk({ active = true }: { active?: boolean }) {
   const handsFreeRef = useRef(handsFree);
   handsFreeRef.current = handsFree && active;
   const [showTr, setShowTr] = useSetting("showTranslation", false);
-  const [topic, setTopic] = useSetting("topic", "");
+  const [savedTopic, setTopic] = useSetting("topic", "");
+  // A topic saved before it left the start screen (Viajes, Comida) falls back to Libre.
+  const topic = TOPICS.some((t) => t.id === savedTopic) ? savedTopic : "";
   const [sessionTopic, setSessionTopic] = useState("");
   const [drill, setDrill] = useState<{ phrase: string; meaning?: string; tries: number } | null>(null);
   const drillRef = useRef(drill);
@@ -562,7 +565,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           ? "thinking"
           : "idle";
 
-  // Topic chats (Charla, Trabajo, Viajes, Comida): "Siguiente" shows the solution and the next
+  // Topic chats (Charla, Trabajo): "Siguiente" shows the solution and the next
   // exercise, by tap or after a minute. The minute only runs while the exercise just sits there.
   const topicChat = !practice; // every chat, Libre too: the same buttons everywhere
   const translating = useTranslating();
