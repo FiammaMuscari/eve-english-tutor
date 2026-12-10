@@ -34,6 +34,34 @@ export function turnPause(text: string, practice: string | boolean = false): num
   return 1600;
 }
 
+/**
+ * Tells your voice from the room. The mic level that counts as "voice" or as "quiet" depends on
+ * the background: with a fan, traffic or a TV on, fixed limits never see quiet (the turn was never
+ * sent) or take the noise for speech. The gate measures the room as the lowest levels of the last
+ * few seconds (speech always has gaps; a fan doesn't) and sets both limits above it.
+ */
+export function voiceGate(windowSize = 30) {
+  const recent: number[] = [];
+  let floor = 0;
+  return {
+    /** Feed the current mic level (0..1), about ten times a second. */
+    read(level: number): "voice" | "quiet" | "between" {
+      recent.push(level);
+      if (recent.length > windowSize) recent.shift();
+      // The second-lowest reading: one odd dip doesn't count as the room.
+      const sorted = [...recent].sort((x, y) => x - y);
+      floor = Math.min(0.3, sorted[Math.min(1, sorted.length - 1)]!);
+      if (level > Math.max(0.12, floor * 2.5 + 0.06)) return "voice";
+      if (level < Math.max(0.07, floor * 1.6 + 0.03)) return "quiet";
+      return "between";
+    },
+    /** The room's background level, as measured so far. */
+    get floor() {
+      return floor;
+    },
+  };
+}
+
 /** Hands-free closes the mic after this long with nothing said at all. */
 export const SILENCE_CLOSE_MS = 15_000;
 

@@ -124,6 +124,81 @@ test("tapping Flamingo says the phrase again and never records", async ({ page }
   await expect(page.locator("button.mic.on")).toHaveCount(0);
 });
 
+test("Flamingo still speaks after the recognizer closes by itself", async ({ page }) => {
+  await mockApi(page);
+  await fakeSpeaker(page);
+  // A recognizer that fails as soon as it opens (no internet for it, the mic taken by a call…).
+  await page.addInitScript(() => {
+    class BrokenRecognition {
+      onresult: unknown = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        window.setTimeout(() => {
+          this.onerror?.({ error: "network" });
+          this.onend?.();
+        }, 100);
+      }
+      stop() {}
+      abort() {}
+    }
+    Object.assign(window, { SpeechRecognition: BrokenRecognition, webkitSpeechRecognition: BrokenRecognition });
+  });
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await expect(page.locator(".phrase", { hasText: "Good morning" }).first()).toBeVisible();
+  // The mic opened by itself after the phrase and closed with the error: it is shown, once.
+  await expect(page.getByText(/El reconocimiento de voz necesita conexión/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.locator("button.mic.on")).toHaveCount(0);
+  // The app used to think the mic was still open from here on, and Flamingo never spoke again.
+  const before = await plays(page);
+  await page.getByRole("button", { name: "Escuchar a Flamingo de nuevo" }).click();
+  await expect.poll(() => plays(page)).toBeGreaterThan(before);
+});
+
+test("the chat is a popup: opening and closing it moves nothing on screen", async ({ page }) => {
+  await mockApi(page);
+  await quiet(page);
+  await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
+  await fakeMic(page, "Good morning");
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await expect(page.locator(".phrase", { hasText: "Good morning" }).first()).toBeVisible();
+  const places = async () => {
+    const boxes = [];
+    for (const sel of [".orb", ".phrase", ".dock", ".topic-badge"]) boxes.push(await page.locator(sel).first().boundingBox());
+    return { boxes, scroll: await page.evaluate(() => [window.scrollY, document.documentElement.scrollHeight]) };
+  };
+  // Let the screen settle first (the phrase card and its hint fade in).
+  let before = await places();
+  await expect(async () => {
+    await page.waitForTimeout(400);
+    const now = await places();
+    const same = JSON.stringify(now) === JSON.stringify(before);
+    before = now;
+    expect(same).toBe(true);
+  }).toPass({ timeout: 10_000 });
+
+  for (const name of ["Chat", "Ajustes"]) {
+    await page.locator(".dock").getByText(name).click();
+    const sheet = page.locator(".sheet");
+    await expect(sheet).toBeVisible();
+    expect(await places(), `nothing moves with ${name} open`).toEqual(before);
+    // It floats over the page, inside the screen and above the dock.
+    expect(await sheet.evaluate((el) => getComputedStyle(el).position)).toBe("fixed");
+    const box = (await sheet.boundingBox())!;
+    const dock = (await page.locator(".dock").boundingBox())!;
+    expect(box.y).toBeGreaterThanOrEqual(0);
+    expect(box.y + box.height).toBeLessThanOrEqual(dock.y + 1);
+    // A tap outside closes it.
+    await page.locator(".scrim").click({ position: { x: 5, y: 5 } });
+    await expect(sheet).toHaveCount(0);
+    expect(await places(), `nothing moved after closing ${name}`).toEqual(before);
+  }
+});
+
 test("after Flamingo speaks the mic opens by itself, waits for a voice, and can start over", async ({ page }) => {
   await mockApi(page);
   await fakeSpeaker(page);

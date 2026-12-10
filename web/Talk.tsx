@@ -15,10 +15,11 @@ import {
   type Heard,
   type Listener,
   speakLive,
+  MicYielded,
   type VoiceStatus,
   type WordScore,
 } from "./voice";
-import { nextClockRuns, SILENCE_CLOSE_MS, turnPause } from "./turn";
+import { nextClockRuns, SILENCE_CLOSE_MS, turnPause, voiceGate } from "./turn";
 import { compare, grade, isEcho, norm, PASS, phraseWords, type Attempt } from "./practice";
 import { setSound, SPEEDS, useSound, VOICES } from "./sound";
 import { useInstall } from "./install";
@@ -901,21 +902,25 @@ export function Talk({ active = true }: { active?: boolean }) {
     const startedAt = performance.now();
     let spoke = false;
     let quietSince = 0;
+    // Your voice against the room's own noise (a fan, the street), not against fixed limits.
+    const gate = voiceGate();
     const timer = setInterval(() => {
       const now = performance.now();
-      const l = level();
+      const heard = gate.read(level());
       const text = liveAt.current.at > startedAt ? liveAt.current.text.trim() : "";
       const pause = turnPause(text, practice ? (drillRef.current?.phrase ?? true) : false);
       const done = () => {
         clearInterval(timer);
         void toggleMic();
       };
-      if (l > 0.15) {
+      if (heard === "voice") {
         spoke = true;
         quietSince = 0;
-      } else if (l < 0.07) quietSince ||= now;
+      } else if (heard === "quiet") quietSince ||= now;
       // Words recognized and none new for a while (works without a mic meter, on phones).
-      if (text && l < 0.07 && now - liveAt.current.at > pause) done();
+      if (text && heard === "quiet" && now - liveAt.current.at > pause) done();
+      // Sound all the time (music, people nearby) but no new words for much longer: you're done.
+      else if (text && now - liveAt.current.at > pause + 2500) done();
       // A meter but no words yet (slow recognizer): sound, then a long quiet.
       else if (!text && spoke && quietSince && now - quietSince > 2600) done();
       else if (!spoke && !text && now - startedAt > SILENCE_CLOSE_MS) {
@@ -933,14 +938,21 @@ export function Talk({ active = true }: { active?: boolean }) {
     setVoiced(false);
     if (!listening) return;
     const startedAt = performance.now();
+    const gate = voiceGate();
     const timer = setInterval(() => {
-      if (level() > 0.15 || liveAt.current.at > startedAt) {
+      if (gate.read(level()) === "voice" || liveAt.current.at > startedAt) {
         setVoiced(true);
         clearInterval(timer);
       }
     }, 100);
     return () => clearInterval(timer);
   }, [listening]);
+
+  // The chat popup opens on the latest lines.
+  const historyRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (panel === "history") historyRef.current?.scrollTo(0, historyRef.current.scrollHeight);
+  }, [panel]);
 
   /** Restart the take: drop what the mic has so far and listen again. */
   function redo() {
@@ -1001,7 +1013,8 @@ export function Talk({ active = true }: { active?: boolean }) {
         );
         setListening(true);
       } catch (err) {
-        setError(String((err as Error).message ?? err));
+        // Flamingo started speaking while the mic was opening: its turn first, nothing to report.
+        if (!(err instanceof MicYielded)) setError(String((err as Error).message ?? err));
       } finally {
         starting.current = false;
       }
@@ -1218,6 +1231,7 @@ export function Talk({ active = true }: { active?: boolean }) {
             📲 Instalar app
           </button>
         )}
+        {panel === "settings" && <div className="scrim" onClick={() => setPanel("none")} aria-hidden="true" />}
         {panel === "settings" && settingsSheet}
       </section>
     );
@@ -1250,9 +1264,10 @@ export function Talk({ active = true }: { active?: boolean }) {
       {practice ? (
         <div className="practice" aria-live="polite">
           <span className="practice-label">🎯 Di esta frase en voz alta</span>
-          {literal.status === "loading" && (
-            <span className="literal-status">Preparando el oído preciso… {Math.round(literal.progress * 100)}%</span>
-          )}
+          {/* Its line is always there (empty when there's nothing to say): the phrase never jumps. */}
+          <span className="literal-status">
+            {literal.status === "loading" ? `Preparando el oído preciso… ${Math.round(literal.progress * 100)}%` : "\u00a0"}
+          </span>
           {drill ? (
             <span key={drill.phrase} className="phrase fade">
               {drill.meaning && <span className="meaning">{drill.meaning}</span>}
@@ -1451,6 +1466,8 @@ export function Talk({ active = true }: { active?: boolean }) {
         </button>
       </div>
 
+      {/* Panels are popups: they float over the screen and nothing under them moves. */}
+      {panel !== "none" && <div className="scrim" onClick={() => setPanel("none")} aria-hidden="true" />}
       {panel === "type" && (
         <form
           className="sheet"
@@ -1467,12 +1484,13 @@ export function Talk({ active = true }: { active?: boolean }) {
       )}
 
       {panel === "history" && (
-        <div className="sheet history">
+        <div className="sheet history" ref={historyRef}>
           {topicChat && (
             <button className="start-settings type-here" onClick={() => setPanel("type")}>
               <TypeIcon className="ico tiny" /> Escribir
             </button>
           )}
+          {messages.length === 0 && <p className="muted history-empty">Aquí verás lo que hablen.</p>}
           {messages.map((m) => (
             <div key={m.id} className={`bubble ${m.role}`}>
               {m.role === "user" ? (

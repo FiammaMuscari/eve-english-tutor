@@ -5,6 +5,8 @@
 let ctx: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let source: AudioNode | null = null;
+/** Whose sound the meter is reading. Stopping one never unplugs the other. */
+let metering: "mic" | "voice" | null = null;
 let micStream: MediaStream | null = null;
 const buffer = new Uint8Array(1024);
 
@@ -23,16 +25,17 @@ export function audioContext(): AudioContext | null {
   return ctx;
 }
 
-function attach(node: AudioNode) {
+function attach(node: AudioNode, kind: "mic" | "voice") {
   source?.disconnect();
   source = node;
+  metering = kind;
   node.connect(analyser!);
 }
 
 /** Meter a microphone stream (not played back). */
 export function meterStream(stream: MediaStream) {
   const c = audioContext();
-  if (c) attach(c.createMediaStreamSource(stream));
+  if (c) attach(c.createMediaStreamSource(stream), "mic");
 }
 
 /** Meter the microphone without recording (for the browser speech engine). */
@@ -54,14 +57,23 @@ export function meterAudio(audio: HTMLAudioElement, volume = 1) {
   const gain = c.createGain();
   gain.gain.value = volume;
   node.connect(gain).connect(c.destination);
-  attach(node);
+  attach(node, "voice");
 }
 
-export function stopMeter() {
-  source?.disconnect();
-  source = null;
-  micStream?.getTracks().forEach((t) => t.stop());
-  micStream = null;
+/**
+ * Stops metering the mic or Flamingo's voice: only its own. A clip that ends (or is stopped)
+ * just as the mic opens must not unplug the mic's meter: hands-free would stop hearing you.
+ */
+export function stopMeter(kind: "mic" | "voice") {
+  if (metering === kind) {
+    source?.disconnect();
+    source = null;
+    metering = null;
+  }
+  if (kind === "mic") {
+    micStream?.getTracks().forEach((t) => t.stop());
+    micStream = null;
+  }
 }
 
 /** Current loudness, roughly 0 (silence) to 1 (loud speech). */

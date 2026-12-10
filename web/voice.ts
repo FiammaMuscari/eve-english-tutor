@@ -24,7 +24,9 @@ export async function getVoiceStatus(): Promise<VoiceStatus> {
     const res = await fetch("/eve/v1/flamingo/voice-status");
     return (await res.json()) as VoiceStatus;
   } catch {
-    return { stt: false, tts: false };
+    // A hiccup (a new version going live, a tunnel): Kokoro lives in the app's own server, so the
+    // voice stays on. Saying "no voice" here used to leave the robotic device voice for the session.
+    return { stt: false, tts: true };
   }
 }
 
@@ -72,10 +74,20 @@ export interface Listener {
  */
 const ECHO_TAIL_MS = 450;
 let micOpen = false;
+/** Bumped whenever Flamingo starts to speak: a mic that was still opening gives up. */
+let micGen = 0;
 let speakingNow = false;
 let lastSpeechEnd = 0;
 let speechGen = 0;
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** The mic gave way to Flamingo's voice before it finished opening: nothing went wrong. */
+export class MicYielded extends Error {
+  constructor() {
+    super("");
+    this.name = "MicYielded";
+  }
+}
 
 /**
  * Opens the mic. `onFail` reports a problem that shows up while listening (mic blocked or busy,
@@ -87,8 +99,16 @@ export async function startListening(
   onFail?: (message: string) => void,
 ): Promise<Listener> {
   stopSpeaking();
+  const gen = micGen;
   while (speakingNow || performance.now() < lastSpeechEnd + ECHO_TAIL_MS)
     await sleep(Math.max(40, lastSpeechEnd + ECHO_TAIL_MS - performance.now()));
+  // The recognizer closed by itself (a long silence, an error): the mic is no longer open. Without
+  // this, Flamingo stayed silent from then on, since it never talks over an open mic.
+  const failed = (message: string) => {
+    micOpen = false;
+    stopMeter("mic");
+    onFail?.(message);
+  };
   const inner = await (engine === "whisper"
     ? startRecorder(onInterim, (blob, o) => transcribe(blob, o.language), true)
     : engine === "literal"
@@ -99,7 +119,13 @@ export async function startListening(
           // tells when you stop talking.
           !isMobile,
         )
-      : startBrowserRecognition(onInterim, onFail));
+      : startBrowserRecognition(onInterim, failed));
+  // Flamingo started speaking while the mic was still opening (permission, a slow phone): its
+  // turn comes first. The mic closes again instead of recording Flamingo's own voice.
+  if (gen !== micGen) {
+    inner.cancel();
+    throw new MicYielded();
+  }
   micOpen = true;
   return {
     stop(options) {
@@ -181,7 +207,7 @@ async function startRecorder(
   recorder.start();
   const release = () => {
     stopPreview();
-    stopMeter();
+    stopMeter("mic");
     stream.getTracks().forEach((t) => t.stop());
   };
   return {
@@ -306,12 +332,12 @@ function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (me
   return Promise.resolve({
     cancel() {
       stopping = true;
-      stopMeter();
+      stopMeter("mic");
       rec.abort();
     },
     async stop(options: StopOptions = {}) {
       stopping = true;
-      stopMeter();
+      stopMeter("mic");
       rec.stop();
       // Android sometimes never fires onend after stop(): don't wait forever for it.
       await Promise.race([ended, sleep(1500)]);
@@ -339,7 +365,7 @@ export function stopSpeaking() {
   speakingNow = false;
   current?.pause();
   current = null;
-  stopMeter();
+  stopMeter("voice");
   // Cancel only when something is queued: on Android, cancel() right before speak() can swallow
   // the new line, and Flamingo goes silent.
   const synth = deviceVoice();
@@ -365,6 +391,7 @@ export async function speak(text: string, useServer: boolean, onStart?: (metered
   const clean = cleanForSpeech(text);
   if (!clean || micOpen) return;
   const gen = speechGen;
+  micGen++;
   speakingNow = true;
   try {
     await speakNow(clean, useServer, gen, onStart);
@@ -398,6 +425,7 @@ export function speakLive(useServer: boolean, onStart?: (metered: boolean) => vo
   let done: Promise<void> | null = null;
   const start = () => {
     if (done || micOpen) return;
+    micGen++;
     speakingNow = true;
     done = speakParts(parts(), useServer, gen, onStart).finally(() => {
       if (gen === speechGen) {
@@ -445,12 +473,18 @@ async function speakParts(source: AsyncIterable<string>, useServer: boolean, gen
     requested = ready.length;
     if (!batch.length || stopped()) return;
     let i = 0;
-    if (serverOk)
+    // Kokoro gets a second chance before the device voice takes over: a server that was asleep
+    // (or just replaced by a new version) answers the next request, and the voice stays the same.
+    for (let attempt = 0; serverOk && attempt < 2 && i < batch.length; attempt++)
       try {
-        for await (const b of serverClips(batch.map((c) => c.text), sound, halt.signal)) batch[i++]!.resolve(b);
+        const rest = batch.slice(i).map((c) => c.text);
+        for await (const b of serverClips(rest, sound, halt.signal)) batch[i++]!.resolve(b);
       } catch (err) {
-        if (!stopped()) console.warn("Kokoro didn't answer in time; the device voice says the rest", err);
-        serverOk = false;
+        if (stopped()) break;
+        if (attempt) {
+          console.warn("Kokoro didn't answer in time; the device voice says the rest", err);
+          serverOk = false;
+        }
       }
     batch.slice(i).forEach((c) => c.resolve(null));
   };
@@ -582,7 +616,7 @@ async function playBlob(blob: Blob, volume: number, onStart?: (metered: boolean)
     onStart?.(true);
     await ended;
   } finally {
-    stopMeter();
+    stopMeter("voice");
     URL.revokeObjectURL(url);
   }
 }
@@ -675,21 +709,23 @@ async function speakNow(clean: string, useServer: boolean, gen: number, onStart?
   if (useServer && sound.quality === "natural") {
     const parts = sentences(clean);
     const halt = new AbortController();
-    try {
-      for await (const blob of serverClips(parts, sound, halt.signal)) {
-        if (stopped()) {
-          halt.abort();
-          return;
+    // Two tries (see speakParts): Kokoro stays the voice unless the server is really gone.
+    for (let attempt = 0; attempt < 2; attempt++)
+      try {
+        for await (const blob of serverClips(parts.slice(spoken), sound, halt.signal)) {
+          if (stopped()) {
+            halt.abort();
+            return;
+          }
+          await playBlob(blob, sound.volume, spoken ? undefined : onStart);
+          spoken++;
         }
-        await playBlob(blob, sound.volume, spoken ? undefined : onStart);
-        spoken++;
+        return;
+      } catch (err) {
+        if (stopped()) return;
+        if (attempt) console.warn("Kokoro didn't answer in time; the device voice says the rest", err);
       }
-      return;
-    } catch (err) {
-      if (stopped()) return;
-      console.warn("Kokoro didn't answer in time; the device voice says the rest", err);
-      clean = parts.slice(spoken).join(" ");
-    }
+    clean = parts.slice(spoken).join(" ");
   }
 
   // 2. The device's own voice (some in-app browsers have none: then Flamingo stays silent).

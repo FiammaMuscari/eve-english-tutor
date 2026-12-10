@@ -124,3 +124,45 @@ describe('"Siguiente" in topic chats: a one-minute clock that never moves the ex
     expect(nextClockRuns({ ...calm, ...change })).toBe(false);
   });
 });
+
+describe("voiceGate: your voice against the room", () => {
+  it("in a quiet room: speech is voice, silence is quiet", async () => {
+    const { voiceGate } = await import("../web/turn");
+    const gate = voiceGate();
+    for (let i = 0; i < 10; i++) expect(gate.read(0.01)).toBe("quiet");
+    expect(gate.read(0.4)).toBe("voice");
+    expect(gate.read(0.13)).toBe("voice");
+    expect(gate.read(0.09)).toBe("between");
+    expect(gate.read(0.02)).toBe("quiet");
+  });
+
+  it("with a fan on: the fan is quiet, not voice, and speech still stands out", async () => {
+    const { voiceGate } = await import("../web/turn");
+    const gate = voiceGate();
+    // A steady 0.1 hum: fixed limits (quiet under 0.07) never saw quiet here, so the turn was never sent.
+    for (let i = 0; i < 30; i++) gate.read(0.1 + (i % 3) * 0.005);
+    expect(gate.read(0.1)).toBe("quiet");
+    expect(gate.read(0.16)).toBe("quiet");
+    expect(gate.read(0.25)).toBe("between");
+    expect(gate.read(0.5)).toBe("voice");
+  });
+
+  it("long speech doesn't raise the bar: the gaps between words keep the room's level", async () => {
+    const { voiceGate } = await import("../web/turn");
+    const gate = voiceGate();
+    for (let i = 0; i < 5; i++) gate.read(0.02);
+    // Ten seconds of talking, with a short gap every second.
+    for (let i = 0; i < 100; i++) gate.read(i % 10 < 2 ? 0.03 : 0.45);
+    expect(gate.floor).toBeLessThan(0.05);
+    expect(gate.read(0.45)).toBe("voice");
+    expect(gate.read(0.03)).toBe("quiet");
+  });
+
+  it("a very loud room has a ceiling: shouting distance still counts as voice", async () => {
+    const { voiceGate } = await import("../web/turn");
+    const gate = voiceGate();
+    for (let i = 0; i < 30; i++) gate.read(0.6);
+    expect(gate.floor).toBe(0.3);
+    expect(gate.read(0.95)).toBe("voice");
+  });
+});
