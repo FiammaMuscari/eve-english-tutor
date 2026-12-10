@@ -1,3 +1,4 @@
+import { confusion, type Confusion } from "./contrasts";
 import type { Heard, WordScore } from "./voice";
 
 /**
@@ -25,6 +26,19 @@ export type Attempt = {
   score: number;
   /** What the literal ear spelled out, to show next to the phrase. */
   heard?: string;
+  /** Words that came out as another word through a sound Spanish doesn't have ("ship" → "sheep"). */
+  confusions?: (Confusion & { index: number })[];
+};
+
+/** A target word (by index) and the word heard in its place. */
+type Swap = [index: number, heard: string];
+
+const confusionsOf = (t: string[], swaps: Swap[]) => {
+  const found = swaps.flatMap(([index, heard]) => {
+    const c = confusion(t[index]!, heard);
+    return c ? [{ ...c, index }] : [];
+  });
+  return found.length ? found : undefined;
 };
 
 const ONES = "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(" ");
@@ -174,7 +188,7 @@ const same = (a: string[], b: string[]) => a.length === b.length && a.every((x, 
  * stand for several target words ("dunno" for "don't know") and several heard words for one
  * target word ("where did" for "where'd"), and sound-alikes ("to" / "two") count as the same.
  */
-function matchWords(t: string[], h: WordScore[]): (number | null)[] {
+function matchWords(t: string[], h: WordScore[]): { marks: (number | null)[]; swaps: Swap[] } {
   const n = t.length;
   const m = h.length;
   const tSound = t.map(sound);
@@ -210,18 +224,34 @@ function matchWords(t: string[], h: WordScore[]): (number | null)[] {
       best[i]![j] = b;
     }
   const marks: (number | null)[] = new Array(n).fill(null);
-  for (let i = 0, j = 0; i < n && j < m; ) {
+  // Between two matched stretches, the words left over on each side. The same number on both
+  // sides means each target word came out as the heard word in its place.
+  const swaps: Swap[] = [];
+  let gapT: number[] = [];
+  let gapH: number[] = [];
+  const closeGap = () => {
+    if (gapT.length && gapT.length === gapH.length) gapT.forEach((ti, k) => swaps.push([ti, h[gapH[k]!]!.word]));
+    gapT = [];
+    gapH = [];
+  };
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
     const step = at(i, j).find(([a, c]) => best[i]![j] === a + best[i + a]![j + c]!);
     if (step) {
+      closeGap();
       const [a, c] = step;
       const p = Math.min(...h.slice(j, j + c).map((w) => w.probability));
       for (let k = 0; k < a; k++) marks[i + k] = p;
       i += a;
       j += c;
-    } else if (best[i + 1]![j]! >= best[i]![j + 1]!) i++;
-    else j++;
+    } else if (best[i + 1]![j]! >= best[i]![j + 1]!) gapT.push(i++);
+    else gapH.push(j++);
   }
-  return marks;
+  while (i < n) gapT.push(i++);
+  while (j < m) gapH.push(j++);
+  closeGap();
+  return { marks, swaps };
 }
 
 /** A word as the literal ear spells it: doubled letters collapse ("coffee" → "cofe"). */
@@ -252,7 +282,7 @@ export function likeness(heard: string, expected: string) {
  * clean word, a far one counts as not said. It sometimes runs two words together
  * ("treo'clock"): a heard word may also cover two of the phrase's words.
  */
-function compareLiteral(t: string[], heardWords: string[]): (number | null)[] {
+function compareLiteral(t: string[], heardWords: string[]): { marks: (number | null)[]; swaps: Swap[] } {
   const n = t.length;
   const m = heardWords.length;
   const sim = t.map((tw) => heardWords.map((hw) => likeness(hw, tw)));
@@ -265,26 +295,28 @@ function compareLiteral(t: string[], heardWords: string[]): (number | null)[] {
     for (let j = m - 1; j >= 0; j--)
       best[i]![j] = Math.max(best[i + 1]![j]!, best[i]![j + 1]!, one(i, j), two(i, j));
   const marks: (number | null)[] = new Array(n).fill(null);
+  const swaps: Swap[] = [];
   for (let i = 0, j = 0; i < n && j < m; ) {
     if (best[i]![j] === two(i, j) && two(i, j) > one(i, j)) {
       marks[i] = marks[i + 1] = mark(pair[i]![j]!);
       i += 2;
       j++;
     } else if (best[i]![j] === one(i, j)) {
+      if (sim[i]![j]! < 1) swaps.push([i, heardWords[j]!]);
       marks[i++] = mark(sim[i - 1]![j]!);
       j++;
     } else if (best[i + 1]![j]! >= best[i]![j + 1]!) i++;
     else j++;
   }
-  return marks;
+  return { marks, swaps };
 }
 
 export function compare(target: string, heard: Heard): Attempt {
   const t = phraseWords(target);
   if (heard.literal) {
-    const marks = compareLiteral(t, splitWords(heard.text).flatMap(spellOut).filter((w) => key(w)));
+    const { marks, swaps } = compareLiteral(t, splitWords(heard.text).flatMap(spellOut).filter((w) => key(w)));
     const score = marks.reduce<number>((a, p) => a + (p ?? 0), 0) / Math.max(1, t.length);
-    return { target: t.join(" "), marks, score, heard: heard.text };
+    return { target: t.join(" "), marks, score, heard: heard.text, confusions: confusionsOf(t, swaps) };
   }
   const h: WordScore[] = (
     heard.words?.length
@@ -294,9 +326,9 @@ export function compare(target: string, heard: Heard): Attempt {
     .flatMap((w) => splitWords(w.word).map((word) => ({ ...w, word })))
     .flatMap((w) => spellOut(w.word).map((word) => ({ ...w, word })))
     .filter((w) => key(w.word));
-  const marks = matchWords(t, h);
+  const { marks, swaps } = matchWords(t, h);
   const score = marks.reduce<number>((a, p) => a + (p ?? 0), 0) / Math.max(1, t.length);
-  return { target: t.join(" "), marks, score };
+  return { target: t.join(" "), marks, score, confusions: confusionsOf(t, swaps) };
 }
 
 /** True when what the mic heard is mostly the line Flamingo just said (its own voice leaking in). */

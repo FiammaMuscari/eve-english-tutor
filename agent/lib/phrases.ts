@@ -81,6 +81,15 @@ export const PHRASES: Phrase[] = [
   { text: "I worked, played and wanted to rest.", level: "B", kind: "twister" },
   { text: "The weather's better than they thought.", level: "C", kind: "twister" },
   { text: "Red lorry, yellow lorry.", level: "C", kind: "twister" },
+  // Minimal pairs: one sound apart, so the sound is what you practice
+  { text: "The ship is full of sheep.", level: "A", kind: "twister" },
+  { text: "I live here, but I leave at six.", level: "A", kind: "twister" },
+  { text: "My best vest is very big.", level: "A", kind: "twister" },
+  { text: "She chose cheap shoes at the shop.", level: "B", kind: "twister" },
+  { text: "The cat cut the cup in the cot.", level: "B", kind: "twister" },
+  { text: "Yes, the yellow jet is just for you.", level: "B", kind: "twister" },
+  { text: "He asked, I answered, and we laughed.", level: "B", kind: "twister" },
+  { text: "The prize has a price, and it's a nice surprise.", level: "C", kind: "twister" },
 ];
 
 const LEVELS = { A1: ["A"], A2: ["A", "B"], B1: ["A", "B"], B2: ["B", "C"], C1: ["B", "C"], C2: ["C"] } as const;

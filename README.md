@@ -12,6 +12,7 @@
 <p align="center">
   <a href="https://eve-english-tutor.vercel.app"><b>▶ Try it</b></a> ·
   <a href="#how-eve-powers-flamingo">How eve powers it</a> ·
+  <a href="docs/RESEARCH.md">The research behind it</a> ·
   <a href="#browsers-and-devices">Browsers and devices</a> ·
   <a href="#run-it-locally">Run it</a> ·
   <a href="#tests-and-cicd">Tests and CI/CD</a>
@@ -43,6 +44,13 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
   opens by itself after Flamingo speaks.
 - **Topics**: free chat, small talk, work, travel, food, or pronunciation practice (each one is an
   eve skill).
+- **It gets to know you**: say you work in a professional kitchen and you get kitchen English;
+  say you're a developer and you get stand-ups and pull requests. Your job and interests shape
+  the questions, the role-plays, the tips and the slang. No form to fill in: it listens.
+- **Feedback about the sound, not just the word**: when "ship" comes out as "sheep", Flamingo
+  says so and tells you what to change. Ten contrasts Spanish speakers typically miss.
+- **Spaced review**: the words you mispronounce and the expressions you were taught come back
+  after 1, 3, 7, 14 and 30 days, in conversation, until you've got them.
 - **Translation**: a small arrow under any line shows it in neutral Spanish.
 - **Your real English level**: measured from what you say, not from how much you practice
   ([how](#how-your-english-level-is-measured)), with a confidence and a breakdown.
@@ -90,7 +98,7 @@ flowchart LR
 
 ## How your English level is measured
 
-The level (A1–C1) comes from **what you say in English**: your last 40 sentences, never from how
+The level (A1–C2) comes from **what you say in English**: your last 40 sentences, never from how
 many turns or XP you have (that's the separate practice level). Spanish sentences and
 pronunciation drills don't count. Five signals, each mapped to a CEFR band:
 
@@ -107,6 +115,21 @@ There's no estimate before 4 sentences and about 40 words. Confidence is *baja* 
 sentences, *media* under 25, and *alta* from 25. The dashboard shows each signal and its band.
 Code and tests: [`agent/lib/proficiency.ts`](agent/lib/proficiency.ts),
 [`tests/proficiency.test.ts`](tests/proficiency.test.ts).
+
+## The research behind it
+
+The design follows what studies of mobile language learning, speech-recognition feedback,
+pronunciation teaching and memory have found. [docs/RESEARCH.md](docs/RESEARCH.md) has the full
+map, with 38 checked references and what the evidence does *not* support. In short:
+
+| Finding | In Flamingo |
+|---|---|
+| Aim for being understood, not for a native accent; errors that change the word matter most (Derwing & Munro, 2005; Munro & Derwing, 2006) | Tips sorted by how much a sound matters: vowels and b/v first, `th` last |
+| Speech-recognition feedback works best when explicit and about single sounds (Ngo, Chen & Lai, 2024) | "«ship» sonó como «sheep»: su i es corta" |
+| Prompts to self-correct beat hearing the answer again (Lyster & Saito, 2010) | A repeated kind of mistake gets "try that again", not the fix |
+| Spaced reviews and retrieval beat cramming and re-reading (Cepeda et al., 2006; Roediger & Karpicke, 2006) | Hard words and taught expressions return on an expanding schedule, and you have to say them |
+| Gamification helps a little; leaderboards and badges can backfire (Sailer & Homner, 2020; Hanus & Fox, 2015) | XP and a streak, apart from the measured level; no rankings |
+| Time pressure costs accuracy (Yuan & Ellis, 2003) | Calm timers by default, or no clock |
 
 ## 100% free stack
 
@@ -230,11 +253,13 @@ evals/         eve evals (real conversations)
 voice-server/  local Whisper + Kokoro server (OpenAI-compatible audio API)
 public/        PWA manifest, service worker and icons
 scripts/       start scripts and the live test runner
-docs/          plan and prompts
+docs/          the research behind the design, plan and prompts
 ```
 
 ## Privacy
 
 Your progress lives only in your own storage: a private Blob store on your Vercel project, or a
-file on your computer. Conversations go to the model provider you choose (Gemini, or Ollama on
-your machine). No analytics, no ads.
+file on your computer. That includes what Flamingo learns about you (your job and interests), so
+it can make the chat about your world. Conversations go to the model provider you choose (Gemini,
+or Ollama on your machine). No analytics, no ads. For something current to talk about, the server
+reads Wikipedia's public most-read list of the day; nothing about you is sent.

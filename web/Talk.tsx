@@ -120,6 +120,8 @@ function AttemptView({ attempt, onWord }: { attempt: Attempt; onWord: (w: string
           Escuché: <i>«{attempt.heard}»</i>
         </span>
       )}
+      {/* One contrast at a time: the first word that came out as another one, and what to change. */}
+      {attempt.confusions?.[0] && <span className="confusion">👂 {attempt.confusions[0].tip}</span>}
     </span>
   );
 }
@@ -138,6 +140,23 @@ const textOf = (m: Msg) =>
     .replace(/^"([\s\S]*)"$/, "$1")
     .trim();
 
+/** Sends the scores of something said: unclear words, and the ones heard well (they move the spaced review). */
+function reportSpeech(heard: Heard, attempt?: Attempt, chat = false) {
+  const said = attempt
+    ? attempt.target.split(" ").filter((_, i) => (attempt.marks[i] ?? 0) >= 0.8)
+    : (heard.words ?? []).filter((w) => w.probability >= 0.8).map((w) => w.word);
+  void fetch("/eve/v1/flamingo/speech-score", {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      clarity: heard.clarity,
+      unclear: heard.unclear?.map((u) => u.word) ?? [],
+      said: said.map(norm).filter(Boolean),
+      ...(chat ? { chat: true } : {}),
+    }),
+  }).catch(() => {});
+}
+
 function withNotes(heard: Heard, attempt?: Attempt) {
   let message = heard.text;
   if (heard.translation) message += `\n\n[I said this in Spanish. English translation: "${heard.translation}"]`;
@@ -148,6 +167,8 @@ function withNotes(heard: Heard, attempt?: Attempt) {
     check.push(`target match ${Math.round(attempt.score * 100)}%`);
     const missed = attempt.target.split(" ").filter((_, i) => attempt.marks[i] == null);
     if (missed.length) check.push(`missed words: ${missed.map(norm).join(", ")}`);
+    const swap = attempt.confusions?.[0];
+    if (swap) check.push(`"${swap.target}" sounded like "${swap.heard}"`);
   }
   if (heard.unclear?.length)
     check.push(
@@ -838,15 +859,11 @@ export function Talk({ active = true }: { active?: boolean }) {
    * eyes are. The colored words show what to fix; tapping them plays the whole phrase in
    * Flamingo's voice, and the mic is yours when you're ready.
    */
-  function missPhrase(heard: Heard) {
+  function missPhrase(heard: Heard, attempt: Attempt) {
     const current = drillRef.current;
     if (current) setDrill({ ...current, tries: current.tries + 1 });
     setFeedback(null);
-    void fetch("/eve/v1/flamingo/speech-score", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ clarity: heard.clarity, unclear: heard.unclear?.map((u) => u.word) ?? [] }),
-    }).catch(() => {});
+    reportSpeech(heard, attempt);
   }
 
   /**
@@ -857,11 +874,7 @@ export function Talk({ active = true }: { active?: boolean }) {
   async function passPhrase(myRound: number, heard: Heard, attempt: Attempt) {
     const cheer = CHEERS[Math.floor(Math.random() * CHEERS.length)]!;
     setFeedback(cheer);
-    void fetch("/eve/v1/flamingo/speech-score", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ clarity: heard.clarity, unclear: heard.unclear?.map((u) => u.word) ?? [] }),
-    }).catch(() => {});
+    reportSpeech(heard, attempt);
     // The cheer stays written, never spoken: you hear only the phrases.
     if (myRound !== round.current) return;
     passing.current = true;
@@ -1012,11 +1025,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           if (!scored || scored.language !== "en" || !scored.words?.length) return;
           saveScores(sent, scored.words);
           setScored((n) => n + 1);
-          void fetch("/eve/v1/flamingo/speech-score", {
-            method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({ clarity: scored.clarity, unclear: scored.unclear?.map((u) => u.word) ?? [], chat: true }),
-          }).catch(() => {});
+          reportSpeech(scored, undefined, true);
         });
       }
       if (review) {
@@ -1035,7 +1044,7 @@ export function Talk({ active = true }: { active?: boolean }) {
         if (session.current) session.current.turns++;
         setPracticeAttempt(attempt);
         if (attempt.score >= PASS) void passPhrase(myRound, heard, attempt);
-        else missPhrase(heard);
+        else missPhrase(heard, attempt);
         return;
       }
       await send(withNotes(heard, attempt));

@@ -38,6 +38,18 @@ export const analysisSchema = z.object({
       "The CEFR level the learner's English in this turn shows (vocabulary, grammar, sentence complexity). " +
         '"unclear" if it is too short or simple to tell.',
     ),
+  world: z
+    .string()
+    .describe(
+      "The learner's job, trade or field of work or study, ONLY if they said it in this turn, as a short English " +
+        "noun phrase: 'professional kitchen (line cook)', 'software development', 'nursing student'. Empty string otherwise.",
+    ),
+  interests: z
+    .array(z.string())
+    .describe(
+      "Hobbies and interests the learner said they have in this turn, 1 to 3 English words each: 'football', " +
+        "'K-dramas', 'baking'. Empty if none.",
+    ),
   facts: z
     .array(z.string())
     .describe(
@@ -61,6 +73,10 @@ vocab: only expressions the TUTOR explicitly taught as an answer or a correction
 level: the CEFR level (A1-C2) the learner's English shows in THIS turn: range of vocabulary, grammar
 control, sentence length and linking. Judge only what is there; a short answer to a simple question is
 not evidence of a low level: say "unclear" then.
+
+world: what they do (job, trade or studies), only when they say it in this turn. Never guess it from the topic.
+
+interests: the hobbies and interests they mention having.
 
 facts: personal facts the learner shared (name, job, goals, interests, plans). Use "they" unless the
 learner's own words make their pronouns clear.`;

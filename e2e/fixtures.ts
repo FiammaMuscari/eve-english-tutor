@@ -34,6 +34,8 @@ export const MEASURED = {
   ],
   vocab: [{ id: "v1", term: "to look forward to", meaning: "esperar con ganas", example: "I look forward to it." }],
   hardWords: [{ word: "three", count: 2 }],
+  about: { world: "professional kitchen (line cook)", interests: ["football", "baking"] },
+  review: { words: ["three"], vocab: [{ term: "call it a day", meaning: "terminar por hoy" }], due: 2, learned: 3 },
   practiceDays: [],
   todaysChallenge: null,
   currentPlan: null,
@@ -45,6 +47,8 @@ export const MEASURED = {
 /** A new learner: nothing measured yet. */
 export const NEW_LEARNER = {
   ...MEASURED,
+  about: { world: "", interests: [] },
+  review: { words: [], vocab: [], due: 0, learned: 0 },
   level: 1,
   cefr: null,
   xp: 0,

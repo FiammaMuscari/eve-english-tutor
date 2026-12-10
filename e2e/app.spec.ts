@@ -92,6 +92,20 @@ test("a miss keeps the screen still, and tapping the red words says the whole ph
   expect(sent.length, "a miss in practice never goes to the model").toBeLessThanOrEqual(1);
 });
 
+test("a word that came out as another one gets a tip about that sound", async ({ page }) => {
+  await mockApi(page);
+  await fakeSpeaker(page);
+  await page.route("**/eve/v1/flamingo/phrase", (route) =>
+    route.fulfill({ json: { text: "The ship is big", kind: "twister", level: "A" } }),
+  );
+  await fakeMic(page, "The sheep is big");
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await expect(page.locator(".attempt .w.bad")).toHaveText("ship", { timeout: 15_000 });
+  await expect(page.locator(".confusion")).toHaveText(/«ship» sonó como «sheep»: su i es corta/);
+});
+
 test("tapping Flamingo says the phrase again and never records", async ({ page }) => {
   await mockApi(page);
   await fakeSpeaker(page);
@@ -230,6 +244,23 @@ test.describe("progress", () => {
     await level.click();
     await expect(page.getByText("Largo de tus frases")).toBeVisible();
     await expect(page.getByText("11.2 palabras por turno")).toBeVisible();
+  });
+
+  test("shows what Flamingo knows about you and what comes back today", async ({ page }) => {
+    await mockApi(page, MEASURED);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Mi progreso" }).click();
+    await expect(page.locator(".about-chip.world")).toContainText("professional kitchen");
+    await expect(page.locator(".about-chip")).toHaveCount(3);
+    await expect(page.locator(".review-list li")).toContainText("call it a day");
+    await expect(page.getByText("3 ya aprendidas")).toBeVisible();
+  });
+
+  test("invites a new learner to say what they do", async ({ page }) => {
+    await mockApi(page, NEW_LEARNER);
+    await page.goto("/");
+    await page.getByRole("button", { name: "Mi progreso" }).click();
+    await expect(page.getByText(/Cuéntale a qué te dedicas/)).toBeVisible();
   });
 
   test("says how much more to speak before measuring", async ({ page }) => {

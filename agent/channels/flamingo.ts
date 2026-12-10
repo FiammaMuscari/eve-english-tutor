@@ -160,7 +160,9 @@ export default defineChannel({
       const { recent } = (await request.json().catch(() => ({}))) as { recent?: string[] };
       const { pickPhrase } = await import("../lib/phrases");
       const p = progressSummary(await readData());
-      return Response.json(pickPhrase({ cefr: p.cefr, hardWords: p.hardWords.map((w) => w.word), recent }));
+      // Words whose spaced review is due come first: the phrase gives a chance to say their sound again.
+      const hardWords = [...new Set([...p.review.words, ...p.hardWords.map((w) => w.word)])];
+      return Response.json(pickPhrase({ cefr: p.cefr, hardWords, recent }));
     }),
 
     // The learner left a session (Nueva, another topic, or closed the app: sent as a beacon).
@@ -179,16 +181,27 @@ export default defineChannel({
     }),
 
     // Pronunciation scores that arrive after the message was already sent (Whisper runs in the
-    // background while the conversation goes on). Body: { clarity, unclear: string[] }.
+    // background while the conversation goes on). Body: { clarity, unclear: string[], said: string[] }
+    // (`said`: the words heard clearly, which move the spaced review of the learner's hard words).
     POST("/eve/v1/flamingo/speech-score", async (request) => {
-      const { clarity, unclear, chat } = (await request.json()) as { clarity?: number; unclear?: string[]; chat?: boolean };
-      const words = (unclear ?? []).map((w) => w.toLowerCase().replace(/[^a-z'-]/g, "")).filter((w) => w.length > 1);
+      const { clarity, unclear, said, chat } = (await request.json()) as {
+        clarity?: number;
+        unclear?: string[];
+        said?: string[];
+        chat?: boolean;
+      };
+      const clean = (list?: string[]) =>
+        (Array.isArray(list) ? list : [])
+          .slice(0, 80)
+          .map((w) => String(w).toLowerCase().replace(/[^a-z'-]/g, ""))
+          .filter((w) => w.length > 1);
+      const words = clean(unclear);
       await updateData((data) => {
         // Pronunciation attempts never reach the agent, but they count: a practice day and XP.
         markPracticed(data);
         // A chat message's late scores: the hook already counted that turn.
         if (!chat) data.turns += 1;
-        recordSpeech(data, typeof clarity === "number" ? clarity : null, words);
+        recordSpeech(data, typeof clarity === "number" ? clarity : null, words, undefined, clean(said));
       });
       return Response.json({ ok: true });
     }),

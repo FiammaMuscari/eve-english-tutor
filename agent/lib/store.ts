@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CEFR, estimateLevel, type Cefr, type SpeechSample } from "./proficiency";
+import { dueOn, isLearned, recall, usedTerm, type Reviewable } from "./review";
 
 /**
  * Flamingo's learning data: mistakes, vocabulary, sessions, daily challenges and weekly plans.
@@ -28,7 +29,7 @@ export interface Mistake {
   explanation: string;
 }
 
-export interface VocabItem {
+export interface VocabItem extends Reviewable {
   id: string;
   at: string;
   term: string;
@@ -100,15 +101,39 @@ export interface WeeklyPlan {
 }
 
 /** A word Whisper heard with low confidence: usually a pronunciation problem. */
-export interface PronunciationItem {
+export interface PronunciationItem extends Reviewable {
   word: string;
   count: number;
   lastAt: string;
   tip?: string;
 }
 
+/** Who the learner is, so every chat is about their world (their job's English, their interests). */
+export interface About {
+  /** Their job, trade or field of study, as they said it: "professional kitchen (line cook)". */
+  world: string;
+  interests: string[];
+}
+
+/** What a turn revealed about the learner: the latest job wins, interests add up (the newest 8 stay). */
+export function learnAbout(data: FlamingoData, found: { world?: string; interests?: string[] }) {
+  const about = (data.about ??= { world: "", interests: [] });
+  const world = (found.world ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
+  if (world && !/^(none|unknown|n\/a|not (said|mentioned|stated))$/i.test(world)) about.world = world;
+  const known = new Set(about.interests.map((i) => i.toLowerCase()));
+  for (const raw of found.interests ?? []) {
+    const interest = raw.replace(/\s+/g, " ").trim().slice(0, 40);
+    if (interest && !known.has(interest.toLowerCase())) {
+      about.interests.push(interest);
+      known.add(interest.toLowerCase());
+    }
+  }
+  about.interests = about.interests.slice(-8);
+}
+
 export interface FlamingoData {
   profile: string[]; // stable facts about the learner, extracted after each turn
+  about: About;
   turns: number; // learner turns spoken: drives XP and the practice level
   samples: SpeechSample[]; // what they said in English, to measure their CEFR level (proficiency.ts)
   greetings: string[]; // recent opening lines, so Flamingo never repeats itself
@@ -124,6 +149,7 @@ export interface FlamingoData {
 
 const empty = (): FlamingoData => ({
   profile: [],
+  about: { world: "", interests: [] },
   turns: 0,
   samples: [],
   greetings: [],
@@ -290,16 +316,58 @@ export function levelOf(data: FlamingoData) {
   };
 }
 
-/** Records how clearly a sentence was heard and which words were unclear (pronunciation stats). */
-export function recordSpeech(data: FlamingoData, clarity: number | null, unclearWords: string[], at = new Date().toISOString()) {
+/**
+ * Records how clearly a sentence was heard and which words were unclear (pronunciation stats).
+ * `saidWords` are the words heard clearly: a hard word among them is a successful recall, an
+ * unclear one a miss, and both move its spaced review (review.ts).
+ */
+export function recordSpeech(
+  data: FlamingoData,
+  clarity: number | null,
+  unclearWords: string[],
+  at = new Date().toISOString(),
+  saidWords: string[] = [],
+) {
+  const day = localDate(new Date(at));
   if (clarity !== null) data.clarity = [...data.clarity, { at, score: clarity }].slice(-200);
-  for (const word of unclearWords) {
-    const item = data.pronunciation.find((p) => p.word === word);
+  const unclear = new Set(unclearWords);
+  for (const word of unclear) {
+    let item = data.pronunciation.find((p) => p.word === word);
     if (item) {
       item.count += 1;
       item.lastAt = at;
-    } else data.pronunciation.push({ word, count: 1, lastAt: at });
+    } else data.pronunciation.push((item = { word, count: 1, lastAt: at }));
+    recall(item, false, day);
   }
+  for (const word of new Set(saidWords)) {
+    if (unclear.has(word)) continue;
+    const item = data.pronunciation.find((p) => p.word === word);
+    if (item) recall(item, true, day);
+  }
+}
+
+/** The learner used expressions Flamingo taught them: each one due for review moves on (review.ts). */
+export function recordVocabUse(data: FlamingoData, said: string, at = new Date().toISOString()) {
+  const day = localDate(new Date(at));
+  const used = data.vocab.filter((v) => usedTerm(said, v.term));
+  for (const v of used) recall(v, true, day);
+  return used.length;
+}
+
+/**
+ * What to bring back today: hard words and taught expressions whose spaced review is due, and how
+ * many are already learned. A word heard wrong only once may be the recognizer's slip, so words
+ * missed more often come first.
+ */
+export function reviewQueue(data: FlamingoData, day = today()) {
+  const words = dueOn(data.pronunciation.filter((p) => !isLearned(p)), day).sort((a, b) => b.count - a.count);
+  const vocab = dueOn(data.vocab.filter((v) => !isLearned(v)), day);
+  return {
+    words: words.slice(0, 4).map((w) => w.word),
+    vocab: vocab.slice(0, 3).map((v) => ({ term: v.term, meaning: v.meaning })),
+    due: words.length + vocab.length,
+    learned: data.pronunciation.filter(isLearned).length + data.vocab.filter(isLearned).length,
+  };
 }
 
 export function progressSummary(data: FlamingoData) {
@@ -318,11 +386,17 @@ export function progressSummary(data: FlamingoData) {
     streakDays: streak(data.practiceDays),
     ...levelOf(data),
     profile: data.profile,
+    about: data.about ?? { world: "", interests: [] },
     recentGreetings: data.greetings.slice(-8),
     clarity: data.clarity.length
       ? Math.round((data.clarity.slice(-20).reduce((a, c) => a + c.score, 0) / Math.min(20, data.clarity.length)) * 100)
       : null,
-    hardWords: [...data.pronunciation].sort((a, b) => b.count - a.count).slice(0, 10),
+    // Words recalled on three spaced days are learned: they leave the list.
+    hardWords: data.pronunciation
+      .filter((p) => !isLearned(p))
+      .sort((a, b) => b.count - a.count)
+      .slice(0, 10),
+    review: reviewQueue(data),
     topCategories,
     recentMistakes: data.mistakes.slice(-8),
     recentVocab: data.vocab.slice(-8),

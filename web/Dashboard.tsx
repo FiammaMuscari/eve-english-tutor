@@ -29,6 +29,10 @@ type Progress = {
   recentMistakes: Mistake[];
   vocab: Vocab[];
   hardWords: { word: string; count: number }[];
+  /** What Flamingo knows about you: it shapes every chat. */
+  about?: { world: string; interests: string[] };
+  /** Spaced review: what comes back today and what's already learned. */
+  review?: { words: string[]; vocab: { term: string; meaning: string }[]; due: number; learned: number };
   practiceDays: string[];
   todaysChallenge: Challenge | null;
   currentPlan: Plan | null;
@@ -260,9 +264,44 @@ export function Dashboard({ active = true }: { active?: boolean }) {
         </article>
       )}
 
+      <article className="card about-card">
+        <h3>🦩 Flamingo te conoce</h3>
+        {data.about?.world || data.about?.interests.length ? (
+          <div className="words">
+            {data.about.world && <span className="about-chip world">💼 {data.about.world}</span>}
+            {data.about.interests.map((i) => (
+              <span key={i} className="about-chip">
+                {i}
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="muted">Cuéntale a qué te dedicas y qué te gusta: hablará de tu mundo.</p>
+        )}
+      </article>
+
+      {data.review && data.review.vocab.length > 0 && (
+        <article className="card">
+          <h3>🔁 Vuelven hoy</h3>
+          <ul className="review-list">
+            {data.review.vocab.map((v) => (
+              <li key={v.term}>
+                <button className="word-chip" onClick={() => void speak(v.term, true)} title="Escuchar">
+                  <SpeakerIcon className="ico tiny" /> {v.term}
+                </button>
+                <span className="muted">{v.meaning}</span>
+              </li>
+            ))}
+          </ul>
+        </article>
+      )}
+
       {data.hardWords.length > 0 && (
         <article className="card">
-          <h3>🗣️ Repite estas</h3>
+          <h3>
+            🗣️ Repite estas
+            {data.review && data.review.learned > 0 && <small className="learned"> · {data.review.learned} ya aprendidas</small>}
+          </h3>
           <div className="words">
             {data.hardWords.map((w) => (
               <button

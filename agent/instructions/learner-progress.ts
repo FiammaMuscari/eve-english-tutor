@@ -3,7 +3,8 @@ import { deliveries } from "eve/events";
 import { isNext, isStart, startTopic } from "../lib/markers";
 import { pickPhrase } from "../lib/phrases";
 import { isScene, SCENES, type SceneName } from "../lib/scenes";
-import { progressSummary, readData } from "../lib/store";
+import { freshTopics } from "../lib/fresh";
+import { progressSummary, readData, today, type About } from "../lib/store";
 
 const LABELS: Record<string, string> = {
   "verb-tense": "verb tenses",
@@ -101,6 +102,45 @@ const TOPIC: Record<SceneName, string> = {
   work: "work: their job, meetings, colleagues, projects, emails and calls",
 };
 
+/**
+ * Who they are shapes the chat: a cook gets kitchen English, a developer gets stand-ups and pull
+ * requests. Until Flamingo knows, it finds out (one natural question, never a form).
+ */
+export function worldNotes(about: About): string[] {
+  const lines: string[] = [];
+  if (about.world)
+    lines.push(
+      `- Their world: ${about.world}. Make the chat about it whenever it fits: its real situations, its ` +
+        "vocabulary, and the everyday slang people in that field use in English. Prefer examples from their " +
+        "world over generic ones.",
+    );
+  if (about.interests.length) lines.push(`- They're into: ${about.interests.join(", ")}. Bring these up now and then.`);
+  return lines;
+}
+
+/** The opening's angle: their world or interests some of the time, and finding out what they do when unknown. */
+export function openingAngle(about: About, roll = Math.random()) {
+  if (!about.world && roll < 0.4) return "a friendly question about what they do: their work or what they study (you don't know yet)";
+  if (about.world && roll < 0.35) return `a question from their world (${about.world}): something concrete from a normal day there`;
+  if (about.interests.length && roll > 0.75) return `a question about something they're into: ${pick(about.interests)}`;
+  return pick(ANGLES);
+}
+
+/**
+ * Repeated mistakes: once they've had the answer several times, hearing it again teaches little.
+ * Being prompted to fix it themselves does (docs/RESEARCH.md, "Corrective feedback").
+ */
+export function selfRepair(top: { category: string; count: number }[]) {
+  const repeated = top.find((c) => c.count >= 3 && LABELS[c.category] && c.category !== "other" && c.category !== "pronunciation");
+  if (!repeated) return null;
+  return (
+    `- Exception for ${LABELS[repeated.category]} (they've made that kind of mistake ${repeated.count} times and already ` +
+    "heard the answer): when their last message has one, don't give the fix. In one short sentence, ask them to " +
+    'try that part again, with a hint of what to change (like "Almost! Can you say that again in the past?", in your own words), ' +
+    "and make that your only question this turn. If they get it right next time, praise it; if not, give the fix."
+  );
+}
+
 /** Every chat turn: a clear sentence can still be wrong, and the fix comes before the move. */
 export const FIX_FIRST =
   "- Before your move: if their last message has a mistake (word order, tense, a Spanish-style phrase), " +
@@ -132,6 +172,7 @@ type TurnKind = "opening" | "practice" | "chat" | "next";
 
 async function buildContent(kind: TurnKind, scene: SceneName | null = null, turns = 0) {
   const p = progressSummary(await readData());
+  const about = p.about;
   const lines: string[] = ["# Learner progress (live data, for you only)"];
   const e = p.english;
   if (p.cefr)
@@ -145,10 +186,11 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
         "to what they show. Invite them to talk in full sentences: that's how the level gets measured.",
     );
   if (p.profile.length) lines.push(`- What you know about the learner: ${p.profile.join(" ")}`);
+  lines.push(...worldNotes(about));
 
   if (kind === "opening") {
     lines.push(
-      `- THIS TURN IS AN OPENING. Do exactly one thing: ${pick(ANGLES)}. Begin with "${pick(FIRST_WORDS)}". ` +
+      `- THIS TURN IS AN OPENING. Do exactly one thing: ${openingAngle(about)}. Begin with "${pick(FIRST_WORDS)}". ` +
         "One or two short sentences ending with ONE easy question. No tips, no Say:, nothing to repeat, " +
         "no word lessons, and don't use their name. " +
         "A topic scene overrides the angle, but keep the first words fresh.",
@@ -173,10 +215,12 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
     if (scene && scene !== "pronunciation") lines.push(`- The topic of this chat: ${TOPIC[scene]}.`);
     return lines.join("\n");
   }
+  const repair = selfRepair(p.topCategories);
   if (kind === "practice") {
     lines.push(
       "- THIS TURN IS AN ATTEMPT AT YOUR Say: PHRASE: one short sentence of feedback on that phrase only " +
-        "(celebrate, or the one word to fix and how). Then carry on the chat with ONE question" +
+        "(celebrate, or the one word to fix and how; when the Speech check says one word sounded like another, " +
+        "that's the word: say how the two sounds differ). Then carry on the chat with ONE question" +
         (scene && scene !== "pronunciation" ? ` (still on the topic: ${TOPIC[scene]}; in a role-play, stay in character).` : "."),
     );
     return lines.join("\n");
@@ -202,7 +246,18 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
           : `- Last session: ${p.lastSession.topic}.`,
       );
   }
-  if (p.hardWords.length)
+  // Spaced retrieval: what's due today comes back, and THEY have to produce it (review.ts).
+  const due = [
+    p.review.vocab.length ? `expressions you taught them: ${p.review.vocab.map((v) => `"${v.term}"`).join(", ")}` : "",
+    p.review.words.length ? `words they mispronounced: ${p.review.words.join(", ")}` : "",
+  ].filter(Boolean);
+  if (due.length)
+    lines.push(
+      `- Due for review today: ${due.join("; ")}. Once in a while (not every turn), ask a question whose natural ` +
+        "answer needs ONE of them, so they say it themselves. Never say a due expression first: let them recall it, " +
+        "and give it only if they can't.",
+    );
+  else if (p.hardWords.length)
     lines.push(
       `- Words they find hard to pronounce: ${p.hardWords
         .slice(0, 6)
@@ -236,11 +291,16 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
       "ask a why or how question that makes them explain or give an example",
     ];
     lines.push(
-      `- The topic of this chat: ${TOPIC[scene]}. Stay on it the whole time and go deeper instead of switching; ` +
+      `- The topic of this chat: ${TOPIC[scene]}${
+        about.world && (scene === "work" || scene === "job-interview")
+          ? `. Their real field is ${about.world}: set every situation there, with that job's vocabulary (not a generic office)`
+          : ""
+      }. Stay on it the whole time and go deeper instead of switching; ` +
         "change topic only if they ask. Build every reply on what they just said.",
       `- Depth now (they've spoken ${turns} time${turns === 1 ? "" : "s"} on this topic): ${depth(turns)}.`,
       `- Your move this turn (unless they asked something you must answer first): ${pick(topicMoves)}.`,
       FIX_FIRST,
+      ...(repair ? [repair] : []),
       "- Depth comes from your questions, never from longer answers: still 1 to 3 short sentences, " +
         "explanations in a few words, and any tip small (one short sentence).",
     );
@@ -257,9 +317,24 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
     "ask a quick this-or-that question",
     "react with a natural native-speaker expression, then ask a why or how question",
   ];
+  // Their world gets its own moves (and more of them, so the chat keeps coming back to it).
+  if (about.world)
+    moves.push(
+      `teach one real expression or piece of slang people in their field (${about.world}) use on the job, with its meaning in a few words, then ask a question that lets them use it`,
+      `ask about a concrete situation from their work or studies (${about.world}): a busy day, a problem they solved, a teammate or a customer`,
+      `set up a ten-second scene from their world (${about.world}) and play the other person, so they answer like they would at work`,
+    );
+  else if (turns >= 1) moves.push("ask what they do, work or studies (you don't know yet), in one natural question", "ask what they do, work or studies (you don't know yet), in one natural question");
+  if (about.interests.length) moves.push(`bring up one of their interests (${pick(about.interests)}) with a specific question`);
+  const trending = freshTopics(today());
+  if (trending.length)
+    moves.push(
+      `mention, in one sentence, something people are talking about right now (pick one: ${trending.join("; ")}) and ask if they've seen or heard of it; if it's not their thing, ask what they're into instead`,
+    );
   lines.push(
     `- Your move this turn (unless they asked something you must answer first): ${moves[Math.floor(Math.random() * moves.length)]}.`,
     FIX_FIRST,
+    ...(repair ? [repair] : []),
   );
   return lines.join("\n");
 }

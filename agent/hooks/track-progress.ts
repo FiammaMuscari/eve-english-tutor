@@ -2,7 +2,7 @@ import { defineHook } from "eve/hooks";
 import { deliveries, parts } from "eve/events";
 import { analyzeTurn } from "../lib/analyze";
 import { isNext, isStart, parseClarity, parseUnclear, stripNotes } from "../lib/markers";
-import { markPracticed, newId, recordSpeech, updateData } from "../lib/store";
+import { learnAbout, markPracticed, newId, recordSpeech, recordVocabUse, updateData } from "../lib/store";
 import type { SpeechSample } from "../lib/proficiency";
 
 /**
@@ -46,17 +46,21 @@ export default defineHook({
       const unclear = parseUnclear(raw);
       const clarity = parseClarity(raw);
       const at = new Date().toISOString();
+      // A turn said in Spanish says nothing about their English (level, pronunciation or recall).
+      const english = !raw.includes("[I said this in Spanish");
+      // With a Speech check, the words it doesn't list were heard clearly: hard words among them
+      // count as recalled. Without one (scores still on their way) there's no evidence either way.
+      const said = english && clarity !== null ? learner.toLowerCase().match(/[a-z'-]+/g) ?? [] : [];
 
       await updateData((data) => {
         markPracticed(data);
         data.turns += 1;
-        recordSpeech(data, clarity, unclear.map((u) => u.word), at);
+        recordSpeech(data, clarity, unclear.map((u) => u.word), at, said);
+        if (english) recordVocabUse(data, learner, at);
       });
       // Pronunciation attempts repeat a given phrase, and tiny replies ("yes", "okay") have no
       // grammar to check: skip the model call so the local model stays free for the next reply.
       if (!learner || /target "/.test(raw) || learner.split(/\s+/).length < 3) return;
-      // A turn said in Spanish says nothing about their English level.
-      const english = !raw.includes("[I said this in Spanish");
       const addSample = (data: { samples: SpeechSample[] }, sample: SpeechSample) => {
         if (english) data.samples = [...(data.samples ?? []), sample].slice(-120);
       };
@@ -80,6 +84,7 @@ export default defineHook({
           const facts = new Set(data.profile.map((f) => f.toLowerCase()));
           for (const f of analysis.facts) if (!facts.has(f.toLowerCase())) data.profile.push(f);
           data.profile = data.profile.slice(-30);
+          learnAbout(data, analysis);
         });
         console.info(
           `[flamingo] tracked ${analysis.mistakes.length} mistake(s), ${analysis.vocab.length} expression(s), ${unclear.length} unclear word(s)`,
