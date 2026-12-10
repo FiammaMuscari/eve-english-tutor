@@ -15,6 +15,7 @@ import {
   type Heard,
   type Listener,
   speakLive,
+  unlockVoice,
   MicYielded,
   type VoiceStatus,
   type WordScore,
@@ -23,7 +24,7 @@ import { nextClockRuns, SILENCE_CLOSE_MS, turnPause, voiceGate } from "./turn";
 import { compare, grade, isEcho, norm, PASS, phraseWords, type Attempt } from "./practice";
 import { setSound, SPEEDS, useSound, VOICES } from "./sound";
 import { useInstall } from "./install";
-import { useWakeLock } from "./device";
+import { isMobile, useWakeLock } from "./device";
 import { literalState, onLiteralState, preloadLiteral } from "./literal";
 
 type Part = { type: string; text?: string; id?: string };
@@ -47,6 +48,25 @@ const TOPICS = [
   { id: "pronunciation", emoji: "🎯", label: "Pronunciar", tint: "t-gold" },
   { id: "small-talk", emoji: "☕", label: "Charla", tint: "t-chat" },
   { id: "work", emoji: "💼", label: "Trabajo", tint: "t-lilac" },
+];
+
+/** Pronunciar: Flamingo speaks first. One short line, then the phrase. */
+const PRACTICE_INTROS = ["Repeat after me.", "Listen and repeat.", "Say it with me.", "Your turn after me."];
+/**
+ * Phrases the app carries itself, for when the server doesn't answer in time (asleep, a new
+ * version going live, no signal): practice starts anyway, it never hangs on an empty screen.
+ */
+const LOCAL_PHRASES = [
+  "Can I have a glass of water, please?",
+  "I usually walk to work.",
+  "We watched a movie last night.",
+  "Thanks so much, that's really kind.",
+  "What do you want to do this weekend?",
+  "I've been working on it all week.",
+  "It's not that big of a deal, honestly.",
+  "She lives in a very big house.",
+  "The ship is full of sheep.",
+  "My best vest is very big.",
 ];
 
 /** In a chat Flamingo may end with `Say: "…"`: a phrase to repeat, shown as a card and scored. */
@@ -547,10 +567,13 @@ export function Talk({ active = true }: { active?: boolean }) {
   const lastMine = lastUser && NEXT_RE.test(lastUser.text) ? undefined : [...messages].reverse().find((m) => m.role === "user");
   // Pronunciation practice: the app picks each phrase; in chat, Flamingo may ask with Say: "…".
   const practice = sessionTopic === "pronunciation";
-  // Practice listens with the literal ear once it's on this device (literal.ts).
+  // Practice listens with the literal ear once it's on this device (literal.ts). Computers only:
+  // on a phone its 110 MB download and its model on the main thread froze the screen right when
+  // practice starts (Flamingo's first line came late or never), and reading a phrase took many
+  // seconds. Phones use the phone's own recognizer, like every other topic.
   const literal = useSyncExternalStore(onLiteralState, literalState);
   useEffect(() => {
-    if (practice) preloadLiteral();
+    if (practice && !isMobile) preloadLiteral();
   }, [practice]);
   const target = practice ? drill?.phrase : lastFlamingo ? PHRASE_RE.exec(lastFlamingo.text)?.[1]?.trim() : undefined;
   const activeEngine: Engine = engine === "whisper" && !voice.stt && browserSttAvailable() ? "browser" : engine;
@@ -647,11 +670,27 @@ export function Talk({ active = true }: { active?: boolean }) {
   }
 
   async function nextPhrase() {
-    const r = (await fetch("/eve/v1/flamingo/phrase", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ recent: recentPhrases.current.slice(-25) }),
-    }).then((res) => res.json())) as { text: string; meaning?: string };
+    let r: { text: string; meaning?: string };
+    const wait = new AbortController();
+    const limit = window.setTimeout(() => wait.abort(), 3000);
+    try {
+      const res = await fetch("/eve/v1/flamingo/phrase", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ recent: recentPhrases.current.slice(-25) }),
+        signal: wait.signal,
+      });
+      if (!res.ok) throw new Error(`phrase ${res.status}`);
+      r = (await res.json()) as { text: string; meaning?: string };
+      if (!r?.text) throw new Error("no phrase");
+    } catch {
+      // The server didn't answer in time: one of the app's own phrases, so practice never hangs.
+      const fresh = LOCAL_PHRASES.filter((p) => !recentPhrases.current.includes(p));
+      const pool = fresh.length ? fresh : LOCAL_PHRASES;
+      r = { text: pool[Math.floor(Math.random() * pool.length)]! };
+    } finally {
+      clearTimeout(limit);
+    }
     recentPhrases.current.push(r.text);
     setDrill({ phrase: r.text, meaning: r.meaning, tries: 0 });
     setFeedback(null);
@@ -744,18 +783,19 @@ export function Talk({ active = true }: { active?: boolean }) {
   }
 
   function begin(chosen = topic) {
-    audioContext(); // unlock audio on this tap so Flamingo can speak
+    unlockVoice(); // this tap lets Flamingo speak a moment later, when its line is ready
     const myRound = ++round.current;
     startSession(chosen);
     setInSession(true);
     setSessionTopic(chosen);
     setDrill(null);
     setFeedback(null);
-    // Pronunciation practice starts right away with a phrase: no greeting to wait for.
+    // Pronunciation practice: Flamingo speaks first (one short line, then the phrase, in one go),
+    // and only then the mic opens.
     if (chosen === "pronunciation")
       void nextPhrase().then(async (p) => {
         if (myRound !== round.current) return;
-        await say(p);
+        await say(`${PRACTICE_INTROS[Math.floor(Math.random() * PRACTICE_INTROS.length)]} ${p}`);
         await autoListen(myRound);
       });
     else void send(chosen ? `[start: ${chosen}]` : "[start]");

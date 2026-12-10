@@ -2,6 +2,8 @@
  * Live audio level (0..1) of whoever is speaking: the learner's microphone or Flamingo's voice.
  * Drives the pulsing orb. One shared AudioContext, created on the first user tap.
  */
+import { isIOS } from "./device";
+
 let ctx: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let source: AudioNode | null = null;
@@ -21,12 +23,14 @@ export function audioContext(): AudioContext | null {
     analyser.fftSize = 1024;
     analyser.smoothingTimeConstant = 0.6;
   }
-  if (ctx.state === "suspended") void ctx.resume();
+  // "interrupted" on iPhone (a call, the mic, another app): try to get it running again.
+  if (ctx.state !== "running") void ctx.resume().catch(() => {});
   return ctx;
 }
 
 function attach(node: AudioNode, kind: "mic" | "voice") {
-  source?.disconnect();
+  if (source && metering === "voice") source.disconnect(analyser!);
+  else source?.disconnect();
   source = node;
   metering = kind;
   node.connect(analyser!);
@@ -44,20 +48,40 @@ export async function meterMic() {
   meterStream(micStream);
 }
 
-/** Meter and play an <audio> element (Flamingo's voice) at a volume from 0 to 1. */
-export function meterAudio(audio: HTMLAudioElement, volume = 1) {
-  const c = audioContext();
+/** An <audio> element can be wired into Web Audio only once: its node and volume knob are kept. */
+const wired = new WeakMap<HTMLAudioElement, { node: MediaElementAudioSourceNode; gain: GainNode }>();
+
+/**
+ * Meter and play an <audio> element (Flamingo's voice) at a volume from 0 to 1. Returns whether
+ * the meter follows it. On iPhone and iPad the element plays directly instead: there, sound that
+ * goes through Web Audio is silenced by the mute switch and by a context the system suspended
+ * (after the mic, a call, coming back to the app), and Flamingo "spoke" with no sound.
+ */
+export function meterAudio(audio: HTMLAudioElement, volume = 1): boolean {
+  const c = isIOS ? null : audioContext();
   if (!c) {
-    audio.volume = volume; // no Web Audio: play it directly, without the meter
-    return;
+    audio.volume = volume; // play it directly, without the meter
+    return false;
   }
-  const node = c.createMediaElementSource(audio);
-  // Volume through a gain node: once routed into Web Audio, the element's own volume can be
-  // ignored. The meter reads before the gain, so the orb moves even when the voice is quiet.
-  const gain = c.createGain();
-  gain.gain.value = volume;
-  node.connect(gain).connect(c.destination);
-  attach(node, "voice");
+  let wire = wired.get(audio);
+  if (!wire) {
+    const node = c.createMediaElementSource(audio);
+    // Volume through a gain node: once routed into Web Audio, the element's own volume can be
+    // ignored. The meter reads before the gain, so the orb moves even when the voice is quiet.
+    const gain = c.createGain();
+    node.connect(gain).connect(c.destination);
+    wired.set(audio, (wire = { node, gain }));
+  }
+  wire.gain.gain.value = volume;
+  if (source !== wire.node) {
+    // Only the analyser's tap is unplugged: the element stays connected to the speakers.
+    if (source && metering === "mic") source.disconnect();
+    else if (source) source.disconnect(analyser!);
+    source = wire.node;
+    metering = "voice";
+    wire.node.connect(analyser!);
+  }
+  return true;
 }
 
 /**
@@ -66,7 +90,10 @@ export function meterAudio(audio: HTMLAudioElement, volume = 1) {
  */
 export function stopMeter(kind: "mic" | "voice") {
   if (metering === kind) {
-    source?.disconnect();
+    // The voice's node stays wired to the speakers (it's reused for every clip): only the
+    // analyser lets go of it.
+    if (kind === "voice") source?.disconnect(analyser!);
+    else source?.disconnect();
     source = null;
     metering = null;
   }

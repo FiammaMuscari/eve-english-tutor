@@ -10,8 +10,8 @@
 
 import { sentences } from "./sentences";
 import { Transcript, type RecognitionResult } from "./transcript";
-import { isMobile } from "./device";
-import { meterAudio, meterMic, meterStream, stopMeter } from "./meter";
+import { isIOS, isMobile } from "./device";
+import { audioContext, meterAudio, meterMic, meterStream, stopMeter } from "./meter";
 import { getSound, type Sound } from "./sound";
 import { transcribeLiteral } from "./literal";
 
@@ -354,6 +354,44 @@ function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (me
 let current: HTMLAudioElement | null = null;
 let lastCancel = 0;
 
+/**
+ * One <audio> element plays every clip. Phones only let a page make sound from a tap; an element
+ * that played once inside a tap may play again later by itself, a brand-new one may not. Flamingo
+ * speaks a moment AFTER the tap (the phrase and its audio are fetched first), so with a new
+ * element per clip the phone refused the sound and Flamingo stayed silent, or the robotic device
+ * voice took over. This one is unlocked on the first touch and reused.
+ */
+let player: HTMLAudioElement | null = null;
+let unlocked = false;
+// 50 ms of silence (8-bit mono WAV).
+const SILENCE = "data:audio/wav;base64,UklGRrQBAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YZABAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICA";
+
+function getPlayer() {
+  if (!player) {
+    player = new Audio();
+    player.preload = "auto";
+    player.setAttribute("playsinline", "");
+  }
+  return player;
+}
+
+/** Call inside a tap or key press: from then on Flamingo may speak whenever its line is ready. */
+export function unlockVoice() {
+  if (typeof Audio === "undefined") return;
+  audioContext(); // wakes Web Audio up too (suspended until a touch, or after a call)
+  if (unlocked || speakingNow) return;
+  unlocked = true;
+  const p = getPlayer();
+  p.src = SILENCE;
+  void p.play().catch(() => {});
+  // The device voice (the fallback) has the same rule on iPhone: its first line must come from a tap.
+  const synth = deviceVoice();
+  if (isIOS && synth && typeof SpeechSynthesisUtterance !== "undefined" && !synth.speaking) synth.speak(new SpeechSynthesisUtterance(""));
+}
+if (typeof document !== "undefined")
+  for (const type of ["touchend", "click", "keydown"] as const)
+    document.addEventListener(type, unlockVoice, { capture: true, passive: true });
+
 /** The device's text-to-speech, or null in browsers without one (some in-app browsers). */
 function deviceVoice(): SpeechSynthesis | null {
   return typeof speechSynthesis === "undefined" ? null : speechSynthesis;
@@ -600,20 +638,25 @@ async function englishVoice(accent: "us" | "gb"): Promise<SpeechSynthesisVoice |
 /** Plays one audio clip; resolves when it ends or is stopped. Feeds the orb's level meter. */
 async function playBlob(blob: Blob, volume: number, onStart?: (metered: boolean) => void) {
   const url = URL.createObjectURL(blob);
-  const audio = new Audio(url);
+  const audio = getPlayer();
   current = audio;
+  let metered = false;
   try {
-    meterAudio(audio, volume);
+    metered = meterAudio(audio, volume);
   } catch {
-    /* metering is cosmetic */
+    audio.volume = volume; // metering is cosmetic: play it directly
   }
   const ended = new Promise<void>((r) => {
-    audio.onended = () => r();
-    audio.onpause = () => r();
+    // Only this clip's own events count: nothing left over from the one before ends it early.
+    const mine = () => audio.src === url;
+    audio.onended = () => mine() && r();
+    audio.onpause = () => mine() && audio.paused && r();
+    audio.onerror = () => mine() && r();
   });
   try {
+    audio.src = url;
     await audio.play();
-    onStart?.(true);
+    onStart?.(metered);
     await ended;
   } finally {
     stopMeter("voice");

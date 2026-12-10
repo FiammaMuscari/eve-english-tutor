@@ -120,6 +120,8 @@ export async function fakeSpeaker(page: Page) {
     const w = window as unknown as { __plays: number };
     w.__plays = 0;
     HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
+      // The silent clip that unlocks audio on the first tap isn't Flamingo speaking.
+      if (this.src.startsWith("data:")) return Promise.resolve();
       w.__plays++;
       setTimeout(() => this.dispatchEvent(new Event("ended")), 30);
       return Promise.resolve();

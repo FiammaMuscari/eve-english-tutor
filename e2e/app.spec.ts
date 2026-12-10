@@ -124,6 +124,39 @@ test("tapping Flamingo says the phrase again and never records", async ({ page }
   await expect(page.locator("button.mic.on")).toHaveCount(0);
 });
 
+test("Pronunciar: Flamingo speaks first (a short line, then the phrase), then the mic opens", async ({ page }) => {
+  await mockApi(page);
+  await fakeSpeaker(page);
+  await fakeMic(page, "Good morning");
+  const asked: string[][] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/eve/v1/flamingo/tts-stream")) asked.push((r.postDataJSON() as { parts: string[] }).parts);
+  });
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await expect.poll(() => plays(page)).toBeGreaterThan(0);
+  expect(asked[0]!.join(" ")).toMatch(/^(Repeat after me|Listen and repeat|Say it with me|Your turn after me)\. Good morning$/);
+  // The mic opens only after Flamingo has finished both clips.
+  await expect(page.locator("button.mic.on")).toBeVisible({ timeout: 10_000 });
+  expect(await plays(page)).toBeGreaterThanOrEqual(2);
+});
+
+test("Pronunciar never hangs: with the server down it starts with one of the app's own phrases", async ({ page }) => {
+  await mockApi(page);
+  await fakeSpeaker(page);
+  await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
+  await page.route("**/eve/v1/flamingo/phrase", (route) => route.fulfill({ status: 503, body: "down" }));
+  await page.route("**/eve/v1/flamingo/tts-stream", (route) => route.fulfill({ status: 503, body: "down" }));
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  // A phrase is on screen right away, and the practice goes on: the mic is there to tap.
+  await expect(page.locator(".phrase")).toBeVisible({ timeout: 6000 });
+  await expect(page.locator(".phrase")).not.toHaveText("");
+  await expect(page.getByText(/Toca el micrófono y dila/)).toBeVisible({ timeout: 15_000 });
+});
+
 test("Flamingo still speaks after the recognizer closes by itself", async ({ page }) => {
   await mockApi(page);
   await fakeSpeaker(page);

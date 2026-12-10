@@ -11,6 +11,11 @@ export const isMobile =
   ((navigator as Navigator & { userAgentData?: { mobile?: boolean } }).userAgentData?.mobile === true ||
     /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent));
 
+/** iPhone and iPad (an iPad says it's a Mac, but has a touch screen). */
+export const isIOS =
+  typeof navigator !== "undefined" &&
+  (/iPhone|iPad|iPod/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1));
+
 /**
  * Keeps the screen on while `on` (a conversation or a practice is going): you talk instead of
  * touching the screen, and a phone would otherwise lock mid-sentence. Re-acquired when you come
