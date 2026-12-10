@@ -52,22 +52,38 @@ export interface SessionSummary {
 }
 
 const ES_WORDS = new Set(
-  "el la los las un una unos unas de del al que y en es son me te se lo le nos mi tu su con por para muy mucho mucha más pero como cuando qué cómo está estoy estar ser soy eres tengo tener hace hacer hay algo alguien todo nada aquí hoy".split(" "),
+  "el la los las un una unos unas de del al que y en es te se lo le nos mi tu su con por para muy mucho mucha más pero como cuando qué cómo está estoy estar ser soy eres tengo tener hace hacer hay algo alguien todo nada aquí hoy".split(" "),
 );
 const EN_WORDS = new Set(
-  "the a an to of and is are am i you he she it we they my your his her our this that in on at for with do does did have has had not be was were can will would so very up out about get got".split(" "),
+  "the an to of and is are am i you she it we they my your his her our this that in on at for with do does did have had not be was were can will would so very up out about get got let by often when what".split(" "),
 );
+
+/** Little words of each language in a text. Words both share ("a", "he", "has") count for neither. */
+function littleWords(text: string) {
+  const words = text.toLowerCase().match(/[a-z']+/g) ?? [];
+  let es = 0;
+  let en = 0;
+  words.forEach((w, i) => {
+    // "Me cuesta", "me gusta": Spanish opens a phrase with "me", English doesn't.
+    if (ES_WORDS.has(w) || (w === "me" && i === 0)) es++;
+    if (EN_WORDS.has(w)) en++;
+  });
+  return { es, en };
+}
+const ACCENTS = /[¿¡ñáéíóú]/i;
 
 /** True for text written in Spanish: its accents and marks, or more Spanish little words than English ones. */
 export function looksSpanish(text: string) {
-  if (/[¿¡ñáéíóú]/i.test(text)) return true;
-  let es = 0;
-  let en = 0;
-  for (const w of text.toLowerCase().match(/[a-z']+/g) ?? []) {
-    if (ES_WORDS.has(w)) es++;
-    if (EN_WORDS.has(w)) en++;
-  }
+  if (ACCENTS.test(text)) return true;
+  const { es, en } = littleWords(text);
   return es > en;
+}
+
+/** True for text clearly written in English (an explanation in English where a Spanish meaning belongs). */
+export function looksEnglish(text: string) {
+  if (ACCENTS.test(text)) return false;
+  const { es, en } = littleWords(text);
+  return en > es;
 }
 
 const plain = (s: string) => s.toLowerCase().replace(/[^a-zñáéíóúü ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -76,8 +92,9 @@ const CALQUE = /\b(it costs me|costs me a lot|i have \d+ years|i have (hungry|th
 
 /**
  * The expressions to learn, tidy: always the natural English on one side and its Spanish meaning
- * on the other. The small model sometimes saves them the other way round, saves the learner's own
- * wrong sentence, or saves the same thing twice: those are swapped back, dropped and merged here.
+ * on the other. The small model sometimes saves them the other way round, explains a word in
+ * English, saves the learner's own wrong sentence, a bare sound ("th"), or the same thing twice:
+ * those are swapped back, dropped and merged here.
  */
 export function cleanVocab(vocab: VocabItem[], mistakes: Pick<Mistake, "original">[] = []): VocabItem[] {
   const wrong = new Set(mistakes.map((m) => plain(m.original)));
@@ -86,7 +103,8 @@ export function cleanVocab(vocab: VocabItem[], mistakes: Pick<Mistake, "original
     const swapped = looksSpanish(raw.term) && !looksSpanish(raw.meaning);
     const item = swapped ? { ...raw, term: raw.meaning, meaning: raw.term } : raw;
     const term = plain(item.term);
-    if (!term || looksSpanish(item.term) || wrong.has(term) || CALQUE.test(item.term)) continue;
+    if (term.replace(/ /g, "").length < 3 || looksSpanish(item.term) || wrong.has(term) || CALQUE.test(item.term)) continue;
+    if (looksEnglish(item.meaning)) continue; // no Spanish meaning to show
     const meaning = plain(item.meaning);
     // The same thing saved twice: the later one is the corrected one. Same English always counts; the same
     // Spanish only for an entry saved the other way round (its twin is the literal attempt at that Spanish),

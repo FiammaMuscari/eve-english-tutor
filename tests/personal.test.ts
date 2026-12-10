@@ -117,7 +117,7 @@ describe("spaced review of hard words and taught expressions", () => {
 
   it("using a taught expression moves its review on, and only due ones are listed", async () => {
     const d = await fresh();
-    const item = (term: string) => ({ id: term, at: "", term, meaning: `significado de ${term}`, example: "" });
+    const item = (term: string) => ({ id: term, at: "", term, meaning: "un significado", example: "" });
     d.vocab = [item("call it a day"), item("swamped"), item("on the fence")];
     expect(reviewQueue(d, "2026-12-01").vocab.map((v) => v.term)).toEqual(["call it a day", "swamped", "on the fence"]);
     expect(recordVocabUse(d, "I'm swamped so let's call it a day", noon("2026-12-01"))).toBe(2);
@@ -206,8 +206,26 @@ describe("the expressions to learn stay tidy", () => {
     expect(tidy[0]).toMatchObject({ box: 2, due: "2026-12-20" });
   });
 
+  it("drops entries explained in English, and bare sounds", async () => {
+    const { cleanVocab } = await import("../agent/lib/store");
+    const tidy = cleanVocab([
+      v("croissants", "a type of buttery pastry, often eaten with coffee"),
+      v("th", "the sound made by placing the tongue between the teeth, as in 'three' or 'think'."),
+      v("lemme", "let me"),
+      v("developer", "desarrollador"),
+      v("on foot", "ir a pie"),
+      v("play it by ear", "improvisar o ver qué pasa según la situación"),
+      v("I've eaten", "he comido"),
+    ]);
+    expect(tidy.map((t) => t.term)).toEqual(["developer", "on foot", "play it by ear", "I've eaten"]);
+  });
+
   it("tells Spanish from English", async () => {
-    const { looksSpanish } = await import("../agent/lib/store");
+    const { looksSpanish, looksEnglish } = await import("../agent/lib/store");
+    for (const s of ["let me", "a type of pastry", "the sound made by the tongue"]) expect(looksEnglish(s), s).toBe(true);
+    for (const s of ["desarrollador", "ir a pie", "me gusta", "he comido", "terminar por hoy", "relajarse"]) expect(looksEnglish(s), s).toBe(false);
+    expect(looksSpanish("me gusta")).toBe(true);
+    expect(looksSpanish("my son")).toBe(false);
     for (const s of ["Me cuesta mucho hablar rápido", "Es genial conocerte", "terminar por hoy", "¿cómo estás?"]) expect(looksSpanish(s), s).toBe(true);
     for (const s of ["It costs me a lot", "It's great to meet you", "call it a day", "swamped", "no cap"]) expect(looksSpanish(s), s).toBe(false);
   });
