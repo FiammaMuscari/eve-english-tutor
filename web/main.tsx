@@ -1,4 +1,5 @@
 import "./install"; // first: catches Chrome's install prompt before anything renders
+import { tr } from "./i18n";
 import "./learner"; // then: every request carries this device's learner id
 import { StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -18,10 +19,10 @@ function App() {
           <span aria-hidden>lamingo</span>
         </h1>
         <nav>
-          <button className={tab === "talk" ? "active" : ""} onClick={() => setTab("talk")} title="Hablar" aria-label="Hablar">
+          <button className={tab === "talk" ? "active" : ""} onClick={() => setTab("talk")} title={tr("Hablar")} aria-label={tr("Hablar")}>
             <TalkIcon />
           </button>
-          <button className={tab === "progress" ? "active" : ""} onClick={() => setTab("progress")} title="Mi progreso" aria-label="Mi progreso">
+          <button className={tab === "progress" ? "active" : ""} onClick={() => setTab("progress")} title={tr("Mi progreso")} aria-label={tr("Mi progreso")}>
             <ProgressIcon />
           </button>
         </nav>

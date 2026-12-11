@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { tr } from "./i18n";
 import { useEveAgent } from "eve/react";
 import { CapybaraArt, FlamingoArt, LagoonArt, LeavesArt } from "./art";
 import { ChatIcon, MicIcon, RestartIcon, SkipIcon, SlidersIcon, SpeakerIcon, StopIcon, TapHand, TypeIcon } from "./icons";
@@ -48,10 +49,10 @@ const cleanText = (text: string) => text.replace(SPEECH_CHECK, "").replace(SPANI
  * other scenes are still skills: Flamingo moves into them when the chat (or your world) goes there.
  */
 const ALL_TOPICS = [
-  { id: "", emoji: "🎲", label: "Libre", tint: "t-pink" },
-  { id: "pronunciation", emoji: "🎯", label: "Pronunciar", tint: "t-gold" },
-  { id: "small-talk", emoji: "☕", label: "Charla", tint: "t-chat" },
-  { id: "work", emoji: "💼", label: "Trabajo", tint: "t-lilac" },
+  { id: "", emoji: "🎲", label: tr("Libre"), tint: "t-pink" },
+  { id: "pronunciation", emoji: "🎯", label: tr("Pronunciar"), tint: "t-gold" },
+  { id: "small-talk", emoji: "☕", label: tr("Charla"), tint: "t-chat" },
+  { id: "work", emoji: "💼", label: tr("Trabajo"), tint: "t-lilac" },
 ];
 const TOPICS = ALL_TOPICS;
 
@@ -86,9 +87,9 @@ const lineSize = (text?: string) => (!text ? "" : text.length > 200 ? "longer" :
  * and how long the review of weak words stays (practice). "Sin reloj" waits for your tap.
  */
 const PACES = {
-  calm: { label: "Tranquilo", hint: "2 minutos por ejercicio", next: 120_000, review: 25_000 },
-  normal: { label: "Ágil", hint: "1 minuto por ejercicio", next: 60_000, review: 12_000 },
-  off: { label: "Sin reloj", hint: "Nada pasa solo: tú decides cuándo seguir", next: null, review: null },
+  calm: { label: tr("Tranquilo"), hint: tr("2 minutos por ejercicio"), next: 120_000, review: 25_000 },
+  normal: { label: tr("Ágil"), hint: tr("1 minuto por ejercicio"), next: 60_000, review: 12_000 },
+  off: { label: tr("Sin reloj"), hint: tr("Nada pasa solo: tú decides cuándo seguir"), next: null, review: null },
 } as const;
 type Pace = keyof typeof PACES;
 /** After a clean pass: time to see your green words before the next phrase. */
@@ -131,7 +132,7 @@ function AttemptView({ attempt, onWord }: { attempt: Attempt; onWord: (w: string
       })}
       {attempt.heard && (
         <span className="heard-literal">
-          Escuché: <i>«{attempt.heard}»</i>
+          {tr("Escuché:")} <i>«{attempt.heard}»</i>
         </span>
       )}
       {/* One contrast at a time: the first word that came out as another one, and what to change. */}
@@ -353,8 +354,8 @@ function Translatable({
       <span className="tr-en">{children ?? clean}</span>
       <button
         className={`tr-toggle ${open ? "open" : ""}`}
-        title={open ? "Ocultar traducción" : "Ver traducción"}
-        aria-label={open ? "Ocultar traducción" : "Ver traducción"}
+        title={open ? tr("Ocultar traducción") : tr("Ver traducción")}
+        aria-label={open ? tr("Ocultar traducción") : tr("Ver traducción")}
         aria-expanded={open}
         onClick={(e) => {
           e.stopPropagation();
@@ -372,7 +373,7 @@ function Translatable({
       <span className="tr-wrap" aria-hidden={!open}>
        <span className="tr-text">
         {es === null ? (
-          open ? "Traduciendo…" : ""
+          open ? tr("Traduciendo…") : ""
         ) : es ? (
           es
         ) : (
@@ -384,7 +385,7 @@ function Translatable({
               setAttempt((n) => n + 1);
             }}
           >
-            No se pudo traducir · reintentar ↻
+            {tr("No se pudo traducir · reintentar ↻")}
           </button>
         )}
        </span>
@@ -1153,7 +1154,7 @@ export function Talk({ active = true }: { active?: boolean }) {
       // Practicing a phrase: wait for Whisper's per-word scores (English only, so it's faster).
       const heard = await listener.current?.stop(target ? { language: learning, target } : { fast: !review });
       if (!heard) {
-        setNote("No te escuché bien. Toca el micrófono y repítelo.");
+        setNote(tr("No te escuché bien. Toca el micrófono y repítelo."));
         return;
       }
       if (heard.words?.length) saveScores(heard.text, heard.words);
@@ -1176,7 +1177,7 @@ export function Talk({ active = true }: { active?: boolean }) {
       }
       // Safety net: if what we heard is mostly Flamingo's own last line, it was the speaker, not you.
       if (!target && lastFlamingo && isEcho(lastFlamingo.text, heard.text)) {
-        setNote("Me escuché a mí mismo. Dilo de nuevo (mejor con auriculares).");
+        setNote(tr("Me escuché a mí mismo. Dilo de nuevo (mejor con auriculares)."));
         return;
       }
       const attempt = target ? compare(target, heard, learning) : undefined;
@@ -1224,12 +1225,12 @@ export function Talk({ active = true }: { active?: boolean }) {
 
   const settingsSheet = (
     <div className="sheet settings">
-      <h3 className="settings-title">🔊 Sonido</h3>
+      <h3 className="settings-title">{tr("🔊 Sonido")}</h3>
       <label className="toggle">
         <input type="checkbox" checked={voiceOn} onChange={(e) => setVoiceOn(e.target.checked)} />
-        Flamingo habla en voz alta
+        {tr("Flamingo habla en voz alta")}
       </label>
-      <div className="seg" role="group" aria-label="Tipo de voz">
+      <div className="seg" role="group" aria-label={tr("Tipo de voz")}>
         <button
           type="button"
           aria-pressed={sound.quality === "natural"}
@@ -1238,19 +1239,19 @@ export function Talk({ active = true }: { active?: boolean }) {
             warmUpVoice();
           }}
         >
-          Natural
+          {tr("Natural")}
         </button>
         <button type="button" aria-pressed={sound.quality === "fast"} onClick={() => setSound({ quality: "fast" })}>
-          Rápida
+          {tr("Rápida")}
         </button>
       </div>
       <p className="settings-hint">
         {sound.quality === "natural"
-          ? "Voz de estudio (Kokoro). La genera el servidor: gratis, y tu celular solo recibe el audio."
-          : "La voz de tu dispositivo: no usa internet para hablar, pero suena más robótica."}
+          ? tr("Voz de estudio (Kokoro). La genera el servidor: gratis, y tu celular solo recibe el audio.")
+          : tr("La voz de tu dispositivo: no usa internet para hablar, pero suena más robótica.")}
       </p>
       <label>
-        Voz
+        {tr("Voz")}
         <select value={sound.voice} onChange={(e) => setSound({ voice: e.target.value as (typeof VOICES)[number]["id"] })}>
           {VOICES.map((v) => (
             <option key={v.id} value={v.id}>
@@ -1259,7 +1260,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           ))}
         </select>
       </label>
-      <div className="seg" role="group" aria-label="Velocidad">
+      <div className="seg" role="group" aria-label={tr("Velocidad")}>
         {SPEEDS.map((sp) => (
           <button key={sp.value} type="button" aria-pressed={sound.speed === sp.value} onClick={() => setSound({ speed: sp.value })}>
             {sp.label}
@@ -1267,7 +1268,7 @@ export function Talk({ active = true }: { active?: boolean }) {
         ))}
       </div>
       <label>
-        Volumen
+        {tr("Volumen")}
         <input
           type="range"
           min={0}
@@ -1288,31 +1289,31 @@ export function Talk({ active = true }: { active?: boolean }) {
           void say("Hi! This is how I sound. Ready to practice?");
         }}
       >
-        <SpeakerIcon /> Probar la voz
+        <SpeakerIcon /> {tr("Probar la voz")}
       </button>
 
-      <h3 className="settings-title">🎙️ Micrófono</h3>
+      <h3 className="settings-title">{tr("🎙️ Micrófono")}</h3>
       <label>
         <select value={activeEngine} onChange={(e) => setEngine(e.target.value as Engine)} disabled={listening}>
           <option value="whisper" disabled={!voice.stt}>
-            Whisper · en esta PC · revisa la pronunciación
+            {tr("Whisper · en esta PC · revisa la pronunciación")}
           </option>
           <option value="browser" disabled={!browserSttAvailable()}>
-            Del navegador · texto en vivo
+            {tr("Del navegador · texto en vivo")}
           </option>
         </select>
       </label>
       <label className="toggle">
         <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} />
-        Manos libres: envía cuando dejas de hablar (en Pronunciar, el micrófono también se abre solo)
+        {tr("Manos libres: envía cuando dejas de hablar (en Pronunciar, el micrófono también se abre solo)")}
       </label>
       <label className="toggle">
         <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
-        Revisar antes de enviar
+        {tr("Revisar antes de enviar")}
       </label>
 
-      <h3 className="settings-title">⏱️ Ritmo</h3>
-      <div className="seg" role="group" aria-label="Ritmo">
+      <h3 className="settings-title">{tr("⏱️ Ritmo")}</h3>
+      <div className="seg" role="group" aria-label={tr("Ritmo")}>
         {(Object.keys(PACES) as Pace[]).map((p) => (
           <button key={p} type="button" aria-pressed={pace === p} onClick={() => setPace(p)}>
             {PACES[p].label}
@@ -1320,15 +1321,15 @@ export function Talk({ active = true }: { active?: boolean }) {
         ))}
       </div>
       <p className="settings-hint">{(PACES[pace] ?? PACES.calm).hint}</p>
-      <Account title="👤 Cuenta" />
+      <Account title={tr("👤 Cuenta")} />
       {/* This device's key to its own progress: shown so it can be quoted when asking for help. */}
       <button
         type="button"
         className="device-id"
-        title="Copiar"
-        onClick={() => void navigator.clipboard?.writeText(learnerKey).then(() => setNote("ID copiado"), () => {})}
+        title={tr("Copiar")}
+        onClick={() => void navigator.clipboard?.writeText(learnerKey).then(() => setNote(tr("ID copiado")), () => {})}
       >
-        ID de este dispositivo: <code>{learnerKey}</code>
+        {tr("ID de este dispositivo:")} <code>{learnerKey}</code>
       </button>
     </div>
   );
@@ -1343,7 +1344,7 @@ export function Talk({ active = true }: { active?: boolean }) {
         {/* The swap: learn English (hablas español), or the other way round. Each side keeps its
             own progress and memory; switching reloads the app clean. (No flag emoji: Windows shows
             them as letters.) */}
-        <div className="learn-swap" role="group" aria-label="Idioma que quieres aprender">
+        <div className="learn-swap" role="group" aria-label={tr("Idioma que quieres aprender")}>
           <button type="button" aria-pressed={learning === "en"} onClick={() => switchLearning("en")}>
             I'm learning English
           </button>
@@ -1353,13 +1354,13 @@ export function Talk({ active = true }: { active?: boolean }) {
           </button>
         </div>
         <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" hint />
-        <div className="topics" aria-label="Temas">
+        <div className="topics" aria-label={tr("Temas")}>
           {TOPICS.map((t) => (
             <button
               key={t.id || "free"}
               className={`topic ${t.tint} ${topic === t.id ? "on" : ""}`}
               aria-pressed={topic === t.id}
-              title={topic === t.id ? "Tema elegido: toca a Flamingo para empezar" : undefined}
+              title={topic === t.id ? tr("Tema elegido: toca a Flamingo para empezar") : undefined}
               // Picking a topic only selects it (★); tapping Flamingo starts the conversation.
               onClick={() => setTopic(t.id)}
             >
@@ -1375,11 +1376,11 @@ export function Talk({ active = true }: { active?: boolean }) {
             aria-expanded={panel === "settings"}
             onClick={() => setPanel(panel === "settings" ? "none" : "settings")}
           >
-            <SlidersIcon /> Sonido y ajustes
+            <SlidersIcon /> {tr("Sonido y ajustes")}
           </button>
           {install && (
             <button className="start-settings install" onClick={() => void install()}>
-              📲 Instalar app
+              {tr("📲 Instalar app")}
             </button>
           )}
           <Account />
@@ -1405,7 +1406,7 @@ export function Talk({ active = true }: { active?: boolean }) {
 
       <button
         className="topic-badge"
-        title="Cambiar de tema"
+        title={tr("Cambiar de tema")}
         onClick={() => {
           reset();
           setSessionTopic("");
@@ -1416,7 +1417,7 @@ export function Talk({ active = true }: { active?: boolean }) {
       </button>
       {practice ? (
         <div className="practice" aria-live="polite">
-          <span className="practice-label">🎯 Di esta frase en voz alta</span>
+          <span className="practice-label">{tr("🎯 Di esta frase en voz alta")}</span>
           {/* Computers only (phones don't load the literal ear). Its line is always there, empty
               when there's nothing to say: the phrase never jumps. */}
           {!isMobile && (
@@ -1428,7 +1429,7 @@ export function Talk({ active = true }: { active?: boolean }) {
             <span key={drill.phrase} className="phrase fade">
               {drill.meaning && <span className="meaning">{drill.meaning}</span>}
               <Translatable text={drill.phrase} open={showTr} onToggle={setShowTr} />
-              <button className="replay" title="Escuchar la frase" onClick={() => void hearAgain(drill.phrase)}>
+              <button className="replay" title={tr("Escuchar la frase")} onClick={() => void hearAgain(drill.phrase)}>
                 <SpeakerIcon />
               </button>
             </span>
@@ -1442,7 +1443,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           </span>
           {toReview && (
             <div className="review fade">
-              <span className="review-label">Repasa antes de seguir</span>
+              <span className="review-label">{tr("Repasa antes de seguir")}</span>
               <div className="review-words">
                 {toReview.map((w) => (
                   <button
@@ -1482,7 +1483,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           )
         )}
         {lastFlamingo && mode !== "thinking" && (
-          <button className="replay" title="Escuchar de nuevo" onClick={() => void hearAgain(lastFlamingo.text)}>
+          <button className="replay" title={tr("Escuchar de nuevo")} onClick={() => void hearAgain(lastFlamingo.text)}>
             <SpeakerIcon />
           </button>
         )}
@@ -1494,23 +1495,23 @@ export function Talk({ active = true }: { active?: boolean }) {
         synthetic={speaking === "synthetic"}
         waiting={voiceWait && (mode === "idle" || mode === "thinking")}
         onClick={() => void replay()}
-        label={mode === "speaking" ? "Callar a Flamingo" : "Escuchar a Flamingo de nuevo"}
+        label={mode === "speaking" ? tr("Callar a Flamingo") : tr("Escuchar a Flamingo de nuevo")}
       />
 
       <div className={`caption my-line ${mode === "listening" ? "live" : ""} ${mode === "transcribing" ? "pending" : ""}`}>
         {mode === "listening" && !live ? (
           <span className="listen-wait">
             <span className={`listen-dot ${voiced ? "on" : ""}`} aria-hidden />
-            {voiced ? "Te escucho…" : "Habla cuando quieras"}
-            <button type="button" className="redo" onClick={redo} title="Empezar de nuevo">
-              ↺ De nuevo
+            {voiced ? tr("Te escucho…") : tr("Habla cuando quieras")}
+            <button type="button" className="redo" onClick={redo} title={tr("Empezar de nuevo")}>
+              {tr("↺ De nuevo")}
             </button>
           </span>
         ) : mode === "listening" || mode === "transcribing" ? (
           <span className="live-text">
             {myText}
             {mode === "listening" && (
-              <button type="button" className="redo" onClick={redo} title="Empezar de nuevo">
+              <button type="button" className="redo" onClick={redo} title={tr("Empezar de nuevo")}>
                 ↺
               </button>
             )}
@@ -1521,15 +1522,15 @@ export function Talk({ active = true }: { active?: boolean }) {
               {/* tap any word (the red ones!) to hear the whole phrase again */}
               <AttemptView attempt={practiceAttempt!} onWord={() => void hearAgain(drill!.phrase)} />
               {practiceAttempt!.score < PASS && mode === "idle" && (
-                <span className="hint retry-hint">🔊 Toca a Flamingo para oírla otra vez</span>
+                <span className="hint retry-hint">{tr("🔊 Toca a Flamingo para oírla otra vez")}</span>
               )}
             </span>
           ) : (
-            <span className="hint">Toca el micrófono y dila 🎤</span>
+            <span className="hint">{tr("Toca el micrófono y dila 🎤")}</span>
           )
         ) : !lastMine ? (
           // Your first turn in a chat: the mic is yours when you're ready.
-          mode === "idle" && lastFlamingo && <span className="hint">Toca el micrófono para responder 🎤</span>
+          mode === "idle" && lastFlamingo && <span className="hint">{tr("Toca el micrófono para responder 🎤")}</span>
         ) : (
           lastMine && (
             <span key={lastMine.id} className="fade">
@@ -1553,8 +1554,8 @@ export function Talk({ active = true }: { active?: boolean }) {
 
       {slow && busy && (
         <div className="slow-note">
-          🦩 Flamingo está tardando más de lo normal…
-          <button onClick={() => void retryTurn()}>Reintentar ↻</button>
+          {tr("🦩 Flamingo está tardando más de lo normal…")}
+          <button onClick={() => void retryTurn()}>{tr("Reintentar ↻")}</button>
         </div>
       )}
       {/* Notes and errors float above the dock: they never push the screen around, and the dock
@@ -1576,17 +1577,17 @@ export function Talk({ active = true }: { active?: boolean }) {
       <div className="dock">
         <button className={`icon t-chat ${panel === "history" ? "on" : ""}`} onClick={() => setPanel(panel === "history" ? "none" : "history")}>
           <ChatIcon />
-          <small>Chat</small>
+          <small>{tr("Chat")}</small>
         </button>
         {practice ? (
           <button
             className="icon t-gold next"
             onClick={() => (toReview ? reviewDone.current?.() : skipPhrase())}
             disabled={transcribing}
-            title={toReview ? "Seguir a la próxima frase" : "Otra frase"}
+            title={toReview ? tr("Seguir a la próxima frase") : tr("Otra frase")}
           >
             <SkipIcon />
-            <small>Siguiente</small>
+            <small>{tr("Siguiente")}</small>
           </button>
         ) : (
           <button
@@ -1594,8 +1595,8 @@ export function Talk({ active = true }: { active?: boolean }) {
             onClick={goNext}
             disabled={busy || agent.status === "resuming" || !lastFlamingo}
             style={{ ["--left" as string]: String(nextLeft / NEXT_MS) }}
-            title="Ver la solución y pasar al siguiente ejercicio"
-            aria-label={nextMs === null ? "Siguiente: solución y otro ejercicio" : `Siguiente: solución y otro ejercicio (en ${Math.ceil(nextLeft / 1000)} s)`}
+            title={tr("Ver la solución y pasar al siguiente ejercicio")}
+            aria-label={nextMs === null ? tr("Siguiente: solución y otro ejercicio") : `${tr("Siguiente: solución y otro ejercicio")} (${Math.ceil(nextLeft / 1000)} s)`}
           >
             <span className="ico-wrap">
               <SkipIcon />
@@ -1605,7 +1606,7 @@ export function Talk({ active = true }: { active?: boolean }) {
                 </span>
               )}
             </span>
-            <small>Siguiente</small>
+            <small>{tr("Siguiente")}</small>
           </button>
         )}
         <button
@@ -1618,7 +1619,7 @@ export function Talk({ active = true }: { active?: boolean }) {
         </button>
         <button className={`icon t-lilac ${panel === "settings" ? "on" : ""}`} onClick={() => setPanel(panel === "settings" ? "none" : "settings")}>
           <SlidersIcon />
-          <small>Ajustes</small>
+          <small>{tr("Ajustes")}</small>
         </button>
         <button
           className="icon t-pink"
@@ -1630,7 +1631,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           }}
         >
           <RestartIcon />
-          <small>Nueva</small>
+          <small>{tr("Nueva")}</small>
         </button>
       </div>
 
@@ -1655,25 +1656,25 @@ export function Talk({ active = true }: { active?: boolean }) {
         <div className="sheet history" ref={historyRef}>
           {topicChat && (
             <button className="start-settings type-here" onClick={() => setPanel("type")}>
-              <TypeIcon className="ico tiny" /> Escribir
+              <TypeIcon className="ico tiny" /> {tr("Escribir")}
             </button>
           )}
           {practice ? (
             // Pronunciar: the phrases you've tried, each with its colors, score and a button to hear it.
             practiced.length === 0 ? (
-              <p className="muted history-empty">Aquí verás las frases que practiques, para oírlas de nuevo.</p>
+              <p className="muted history-empty">{tr("Aquí verás las frases que practiques, para oírlas de nuevo.")}</p>
             ) : (
               practiced.map(({ phrase, attempt }) => (
                 <div key={phrase} className="bubble practiced">
                   <AttemptView attempt={attempt} onWord={() => void say(phrase)} />
-                  <button className="replay" title="Escuchar la frase" aria-label={`Escuchar: ${phrase}`} onClick={() => void say(phrase)}>
+                  <button className="replay" title={tr("Escuchar la frase")} aria-label={`${tr("Escuchar")}: ${phrase}`} onClick={() => void say(phrase)}>
                     <SpeakerIcon />
                   </button>
                 </div>
               ))
             )
           ) : (
-            messages.length === 0 && <p className="muted history-empty">Aquí verás lo que hablen.</p>
+            messages.length === 0 && <p className="muted history-empty">{tr("Aquí verás lo que hablen.")}</p>
           )}
           {messages.map((m) => (
             <div key={m.id} className={`bubble ${m.role}`}>

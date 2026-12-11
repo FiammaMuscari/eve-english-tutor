@@ -9,6 +9,7 @@
  */
 
 import { sentences } from "./sentences";
+import { tr } from "./i18n";
 import { Transcript, type RecognitionResult } from "./transcript";
 import { isIOS, isMobile } from "./device";
 import { audioContext, meterAudio, meterMic, meterStream, stopMeter } from "./meter";
@@ -327,14 +328,14 @@ const IDLE_CLOSE_MS = 20_000;
 
 /** Firefox (desktop and Android) and some in-app browsers can't turn speech into text. */
 export const NO_RECOGNITION =
-  "Este navegador no reconoce la voz (Firefox no lo permite). Abre Flamingo en Chrome, Edge o Safari; en el chat también puedes tocar «Escribir».";
+  tr("Este navegador no reconoce la voz (Firefox no lo permite). Abre Flamingo en Chrome, Edge o Safari; en el chat también puedes tocar «Escribir».");
 
 /** What went wrong with Chrome's recognizer, for the learner (neutral Spanish). */
 export function recognitionMessage(error: string) {
   if (error === "not-allowed" || error === "service-not-allowed")
-    return "El micrófono está bloqueado: permítelo desde el candado de la barra de direcciones.";
-  if (error === "audio-capture") return "No puedo usar el micrófono: puede que otra app lo esté usando.";
-  if (error === "network") return "El reconocimiento de voz necesita conexión a internet.";
+    return tr("El micrófono está bloqueado: permítelo desde el candado de la barra de direcciones.");
+  if (error === "audio-capture") return tr("No puedo usar el micrófono: puede que otra app lo esté usando.");
+  if (error === "network") return tr("El reconocimiento de voz necesita conexión a internet.");
   return `Reconocimiento de voz: ${error}`;
 }
 

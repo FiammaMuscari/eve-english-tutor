@@ -3,6 +3,7 @@
  * Flamingo says, so a change applies to the next sentence without reloading anything.
  */
 import { useSyncExternalStore } from "react";
+import { tr } from "./i18n";
 
 /** Kokoro voices offered in the app (all ship with the model, local server and browser alike). */
 export const VOICES = [
@@ -15,10 +16,10 @@ export const VOICES = [
 export type VoiceId = (typeof VOICES)[number]["id"];
 
 export const SPEEDS = [
-  { value: 0.8, label: "Lenta" },
-  { value: 0.9, label: "Pausada" },
-  { value: 1, label: "Normal" },
-  { value: 1.15, label: "Rápida" },
+  { value: 0.8, label: tr("Lenta") },
+  { value: 0.9, label: tr("Pausada") },
+  { value: 1, label: tr("Normal") },
+  { value: 1.15, label: tr("Rápida") },
 ] as const;
 
 export type Sound = {

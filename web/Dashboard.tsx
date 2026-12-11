@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { tr } from "./i18n";
 import { FlamingoArt, LagoonArt } from "./art";
 import { SpeakerIcon } from "./icons";
 import { speak } from "./voice";
@@ -41,15 +42,15 @@ type Progress = {
 
 /** Mistake types as pictures: an emoji and one word each. */
 const CATEGORY: Record<string, [string, string]> = {
-  "verb-tense": ["⏳", "Tiempos"],
-  grammar: ["🧩", "Gramática"],
-  "word-choice": ["🔤", "Palabras"],
-  preposition: ["📍", "Preposiciones"],
-  article: ["🅰️", "Artículos"],
-  "word-order": ["🔀", "Orden"],
-  "spanish-calque": ["🔁", "Calcos"],
-  pronunciation: ["👄", "Pronunciación"],
-  other: ["✨", "Otros"],
+  "verb-tense": ["⏳", tr("Tiempos")],
+  grammar: ["🧩", tr("Gramática")],
+  "word-choice": ["🔤", tr("Palabras")],
+  preposition: ["📍", tr("Preposiciones")],
+  article: ["🅰️", tr("Artículos")],
+  "word-order": ["🔀", tr("Orden")],
+  "spanish-calque": ["🔁", tr("Calcos")],
+  pronunciation: ["👄", tr("Pronunciación")],
+  other: ["✨", tr("Otros")],
 };
 
 // The same day names as the week's plan below (they used to be single letters here).
@@ -167,7 +168,7 @@ export function Dashboard({ active = true }: { active?: boolean }) {
         </div>
         <div className="hero-text">
           <span className="hero-level">
-            {learning === "es" ? "Español" : data.english.cefr ? `Inglés ${data.english.cefr}` : "Tu inglés"}
+            {learning === "es" ? "Spanish" : data.english.cefr ? `Inglés ${data.english.cefr}` : "Tu inglés"}
           </span>
           <span className="hero-band">
             {learning === "es" ? "Learning Spanish" : data.english.cefr
@@ -175,7 +176,7 @@ export function Dashboard({ active = true }: { active?: boolean }) {
               : "Di una frase en un chat y verás tu nivel"}
           </span>
           <span className="xp-small">
-            Práctica: nivel {data.level}
+            {tr("Práctica: nivel")} {data.level}
             <br />
             {data.xp} / {data.nextLevelXp} XP
           </span>
@@ -187,28 +188,28 @@ export function Dashboard({ active = true }: { active?: boolean }) {
         <div className="tile">
           <span className="tile-icon">🔥</span>
           <b>{data.streakDays}</b>
-          <small>racha</small>
+          <small>{tr("racha")}</small>
         </div>
         <div className={`tile ${data.clarity != null ? grade(data.clarity) : ""}`}>
           <span className="tile-icon">🎯</span>
           <b>{data.clarity != null ? `${data.clarity}%` : "–"}</b>
-          <small>claridad</small>
+          <small>{tr("claridad")}</small>
         </div>
         <div className="tile">
           <span className="tile-icon">📚</span>
           <b>{data.totals.vocab}</b>
-          <small>palabras</small>
+          <small>{tr("palabras")}</small>
         </div>
         <div className="tile">
           <span className="tile-icon">✏️</span>
           <b>{data.totals.mistakes}</b>
-          <small>correcciones</small>
+          <small>{tr("correcciones")}</small>
         </div>
       </div>
 
       {/* This week + last 4 weeks */}
       <article className="card">
-        <h3>🔥 Tu práctica</h3>
+        <h3>{tr("🔥 Tu práctica")}</h3>
         <div className="week">
           {thisWeek().map((d, i) => (
             <span key={d} className={`wday ${practiced.has(d) ? "on" : ""} ${d === today ? "today" : ""}`}>
@@ -226,7 +227,7 @@ export function Dashboard({ active = true }: { active?: boolean }) {
       {/* Pronunciation clarity, turn by turn */}
       {data.clarityTrend.length > 1 && (
         <article className="card">
-          <h3>👄 Pronunciación</h3>
+          <h3>{tr("👄 Pronunciación")}</h3>
           <div className="spark">
             {data.clarityTrend.map((v, i) => (
               <i key={i} className={grade(v)} style={{ height: `${Math.max(8, v)}%` }} title={`${v}%`} />
@@ -236,7 +237,7 @@ export function Dashboard({ active = true }: { active?: boolean }) {
       )}
 
       <article className="card about-card">
-        <h3>🦩 Flamingo te conoce</h3>
+        <h3>{tr("🦩 Flamingo te conoce")}</h3>
         {data.about?.world || data.about?.interests.length ? (
           <div className="words">
             {data.about.world && <span className="about-chip world">💼 {data.about.world}</span>}
@@ -247,17 +248,17 @@ export function Dashboard({ active = true }: { active?: boolean }) {
             ))}
           </div>
         ) : (
-          <p className="muted">Cuéntale a qué te dedicas y qué te gusta: hablará de tu mundo.</p>
+          <p className="muted">{tr("Cuéntale a qué te dedicas y qué te gusta: hablará de tu mundo.")}</p>
         )}
       </article>
 
       {data.review && data.review.vocab.length > 0 && (
         <article className="card">
-          <h3>🔁 Vuelven hoy</h3>
+          <h3>{tr("🔁 Vuelven hoy")}</h3>
           <ul className="review-list">
             {data.review.vocab.map((v) => (
               <li key={v.term}>
-                <button className="word-chip" onClick={() => void speak(v.term, true)} title="Escuchar">
+                <button className="word-chip" onClick={() => void speak(v.term, true)} title={tr("Escuchar")}>
                   <SpeakerIcon className="ico tiny" /> {v.term}
                 </button>
                 <span className="muted">{v.meaning}</span>
@@ -270,8 +271,8 @@ export function Dashboard({ active = true }: { active?: boolean }) {
       {data.hardWords.length > 0 && (
         <article className="card">
           <h3>
-            🗣️ Repite estas
-            {data.review && data.review.learned > 0 && <small className="learned"> · {data.review.learned} ya aprendidas</small>}
+            {tr("🗣️ Repite estas")}
+            {data.review && data.review.learned > 0 && <small className="learned"> · {data.review.learned} {tr("ya aprendidas")}</small>}
           </h3>
           <div className="words">
             {data.hardWords.map((w) => (
@@ -280,7 +281,7 @@ export function Dashboard({ active = true }: { active?: boolean }) {
                 className="word-chip"
                 style={{ ["--heat" as string]: String(w.count / maxHard) }}
                 onClick={() => void speak(w.word, true)}
-                title="Escuchar"
+                title={tr("Escuchar")}
               >
                 <SpeakerIcon className="ico tiny" /> {w.word}
               </button>
@@ -291,7 +292,7 @@ export function Dashboard({ active = true }: { active?: boolean }) {
 
       {data.topCategories.length > 0 && (
         <article className="card">
-          <h3>⚠️ Ojo con</h3>
+          <h3>{tr("⚠️ Ojo con")}</h3>
           <div className="bubbles">
             {data.topCategories.slice(0, 6).map((c) => {
               const [emoji, label] = CATEGORY[c.category] ?? ["✨", c.category];
@@ -312,9 +313,9 @@ export function Dashboard({ active = true }: { active?: boolean }) {
       {(data.recentMistakes.length > 0 || data.vocab.length > 0) && (
         <article className="card">
           <header>
-            <h3>✏️ Lo último</h3>
+            <h3>{tr("✏️ Lo último")}</h3>
             <button className="make-btn" onClick={() => setMore(!more)} aria-expanded={more}>
-              {more ? "Ver menos" : "Ver todo"}
+              {more ? tr("Ver menos") : tr("Ver todo")}
             </button>
           </header>
           {[...data.recentMistakes]

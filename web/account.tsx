@@ -7,7 +7,8 @@
  * client id configured.
  */
 import { useEffect, useRef, useState } from "react";
-import { adoptLearner, forgetLearner } from "./learner";
+import { tr } from "./i18n";
+import { adoptLearner, forgetLearner, learning } from "./learner";
 
 const KEY = "flamingo.account";
 type Signed = { name: string };
@@ -79,7 +80,7 @@ export function Account({ title }: { title?: string }) {
           })
             .then(async (res) => {
               const body = (await res.json()) as { learner?: string; name?: string; error?: string };
-              if (!res.ok || !body.learner) throw new Error(body.error ?? "No se pudo iniciar sesión.");
+              if (!res.ok || !body.learner) throw new Error(body.error ?? tr("No se pudo iniciar sesión."));
               localStorage.setItem(KEY, JSON.stringify({ name: body.name ?? "" }));
               // This device now uses the account's progress (its own, on a first sign-in).
               if (adoptLearner(body.learner)) location.reload();
@@ -89,7 +90,7 @@ export function Account({ title }: { title?: string }) {
             .finally(() => setBusy(false));
         },
       });
-      google.accounts.id.renderButton(slot.current, { theme: "outline", size: "large", shape: "pill", text: "continue_with", locale: "es" });
+      google.accounts.id.renderButton(slot.current, { theme: "outline", size: "large", shape: "pill", text: "continue_with", locale: learning === "es" ? "en" : "es" });
     });
     return () => {
       alive = false;
@@ -103,7 +104,7 @@ export function Account({ title }: { title?: string }) {
       <>
       {heading}
       <div className="account">
-        <span className="account-name">👋 {signed.name ? `Hola, ${signed.name}` : "Sesión iniciada"}</span>
+        <span className="account-name">👋 {signed.name ? `${tr("Hola")}, ${signed.name}` : tr("Sesión iniciada")}</span>
         <button
           type="button"
           className="account-out"
@@ -114,7 +115,7 @@ export function Account({ title }: { title?: string }) {
             location.reload();
           }}
         >
-          Cerrar sesión
+          {tr("Cerrar sesión")}
         </button>
       </div>
       </>

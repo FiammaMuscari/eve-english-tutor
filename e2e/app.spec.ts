@@ -336,9 +336,9 @@ test("the swap turns the app round: learning Spanish has its own id, chats only,
   await expect(page.getByText("Pick a topic and tap Flamingo")).toBeVisible();
   await expect(page.getByRole("button", { name: /Aprendo español/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".topics .topic")).toHaveCount(4); // Pronunciar too, with Spanish phrases
-  await page.getByRole("button", { name: "Mi progreso" }).click();
-  await expect(page.locator(".hero-level")).toHaveText("Español");
-  await page.getByRole("button", { name: "Hablar" }).click();
+  await page.getByRole("button", { name: "My progress" }).click();
+  await expect(page.locator(".hero-level")).toHaveText("Spanish");
+  await page.getByRole("button", { name: "Talk" }).click();
   await page.getByRole("button", { name: /I'm learning English/ }).click();
   await expect(page.getByText("Elige un tema y haz clic en Flamingo")).toBeVisible();
   await expect(page.locator(".topics .topic")).toHaveCount(4);
@@ -346,6 +346,40 @@ test("the swap turns the app round: learning Spanish has its own id, chats only,
   expect(ids.at(0)).toMatch(/^[A-Za-z0-9-]{16,64}$/);
   expect(ids.some((id) => id === `${ids[0]}_es`)).toBe(true);
   expect(ids.at(-1)).toBe(ids[0]);
+});
+
+test("learning Spanish, the whole app is in English: start, practice, chat, settings, progress", async ({ page }) => {
+  await mockApi(page);
+  await quiet(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("flamingo.learning", "es");
+    localStorage.setItem("flamingo.handsFree", "false");
+  });
+  await page.route("**/eve/v1/flamingo/account", (r) => r.fulfill({ json: { googleClientId: "" } }));
+  // Words of the app's own Spanish interface that must not show up on the English side.
+  const SPANISH = /\b(Siguiente|Ajustes|Nueva|Sonido|ajustes|Elige|Toca|Habla cuando|Escuchar|Repasa|Velocidad|Volumen|Probar|Micrófono|Manos libres|Revisar|Ritmo|Tranquilo|Cuenta|racha|claridad|palabras|correcciones|Tu práctica|Vuelven|Repite|Ver todo|Práctica|Pronunciar|Libre|Charla|Trabajo|Instalar)\b/;
+  const check = async (where: string) => {
+    const text = await page.locator("body").innerText();
+    const found = SPANISH.exec(text.replace("Aprendo español", ""));
+    expect(found?.[0], `Spanish left on the ${where}`).toBeUndefined();
+  };
+  await page.goto("/");
+  await check("start screen");
+  await page.getByRole("button", { name: "Sound & settings" }).click();
+  await check("start settings");
+  await page.locator(".scrim").click({ position: { x: 5, y: 5 } });
+  await page.getByText("Pronounce", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await expect(page.locator(".phrase").first()).toBeVisible();
+  await check("practice screen");
+  await page.locator(".dock").getByText("Chat").click();
+  await check("chat popup");
+  await page.locator(".dock").getByText("Settings").click();
+  await check("settings popup");
+  await page.locator(".scrim").click({ position: { x: 5, y: 5 } });
+  await page.getByRole("button", { name: "My progress" }).click();
+  await expect(page.locator(".hero-level")).toHaveText("Spanish");
+  await check("progress screen");
 });
 
 test("Pronunciar in Spanish: a Spanish phrase, scored in Spanish, with a tip in English", async ({ page }) => {
@@ -360,7 +394,7 @@ test("Pronunciar in Spanish: a Spanish phrase, scored in Spanish, with a tip in 
   );
   await fakeMic(page, "Pero el pero no para");
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await expect(page.locator(".phrase", { hasText: "Pero el perro no para." }).first()).toBeVisible();
   await page.locator("button.mic").click();
