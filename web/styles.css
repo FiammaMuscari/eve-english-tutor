@@ -1,10 +1,11 @@
 /* Flamingo — mobile-first. Everything lives in one centered column, also on desktop. */
 :root {
-  --bg: #fbf6f3;
-  --panel: #ffffff;
-  --ink: #2a1d22;
-  --muted: #86727a;
-  --line: #f0e2e3;
+  /* Light theme: beige, not white. Sand background, cream cards, warm lines. */
+  --bg: #f2e8d8;
+  --panel: #fbf5ea;
+  --ink: #2e2119;
+  --muted: #8a7563;
+  --line: #e5d6bf;
   --accent: #e0457b;
   --accent-soft: #fde3ec;
   --user: #e0457b;
@@ -16,15 +17,14 @@
   --lilac: #6b4fc9; --lilac-soft: #ede6ff;
   --ok-green: #2f9e6a;
   --accent-rgb: 224, 69, 123;
-  color-scheme: light dark;
+  color-scheme: light;
   font-family: "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
   color: var(--ink);
   background: var(--bg);
   -webkit-tap-highlight-color: transparent;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
+html.dark {
     --bg: #171214;
     --panel: #211a1d;
     --ink: #f3e9ec;
@@ -39,7 +39,6 @@
     --ok-green: #5fd39a;
     --accent-rgb: 244, 114, 160;
   }
-}
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
@@ -160,7 +159,7 @@ main { flex: 1; display: flex; flex-direction: column; }
 }
 .orb-scene { position: absolute; inset: 0; width: 100%; height: 100%; }
 .orb-flamingo { position: absolute; width: 66%; left: 14%; bottom: 12%; }
-@media (prefers-color-scheme: dark) { .orb-scene { filter: brightness(0.82) saturate(1.05); } }
+html.dark .orb-scene { filter: brightness(0.82) saturate(1.05); }
 .orb .ring {
   position: absolute; inset: 14%; border-radius: 50%; background: var(--accent); opacity: 0;
   transform: scale(calc(1 + var(--level) * var(--k)));
@@ -267,11 +266,9 @@ main { flex: 1; display: flex; flex-direction: column; }
 .t-gold { --tint: #fff1c9; --tint-ink: #b7791f; --r: 45% 55% 60% 40% / 52% 45% 55% 48%; }
 .t-lilac { --tint: #ede6ff; --tint-ink: #6b4fc9; --r: 52% 48% 40% 60% / 45% 58% 42% 55%; }
 .t-pink { --tint: var(--accent-soft); --tint-ink: var(--accent); --r: 60% 40% 52% 48% / 48% 52% 48% 52%; }
-@media (prefers-color-scheme: dark) {
-  .t-chat { --tint: #17332f; --tint-ink: #6fdccf; }
-  .t-gold { --tint: #362a10; --tint-ink: #ffd35c; }
-  .t-lilac { --tint: #261f3d; --tint-ink: #b7a3ff; }
-}
+html.dark .t-chat { --tint: #17332f; --tint-ink: #6fdccf; }
+  html.dark .t-gold { --tint: #362a10; --tint-ink: #ffd35c; }
+  html.dark .t-lilac { --tint: #261f3d; --tint-ink: #b7a3ff; }
 /* Small phones (iPhone SE, 320px wide): the five dock buttons shrink to fit instead of
    spilling past the edges, where "Chat" and "Nuevo" were cut off and untappable. */
 @media (max-width: 400px) {
@@ -387,7 +384,7 @@ mark.unclear { background: none; color: inherit; text-decoration: underline wavy
 @keyframes blink { 50% { opacity: 1; } }
 
 .error { width: 100%; background: #fbe4dc; color: #7a2a1f; border-radius: 12px; padding: 8px 12px; font-size: 14px; text-align: center; }
-@media (prefers-color-scheme: dark) { .error { background: #3a1d1b; color: #ffb4a8; box-shadow: inset 0 0 0 1px #6b2f2a; } }
+html.dark .error { background: #3a1d1b; color: #ffb4a8; box-shadow: inset 0 0 0 1px #6b2f2a; }
 .soft-note {
   align-self: center; display: inline-flex; align-items: center; gap: 6px;
   padding: 7px 14px; border-radius: 999px; font-size: 14px; color: var(--ink, inherit);
@@ -567,11 +564,9 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .w.ok { color: #c98a06; text-decoration: underline dotted; }
 .w.bad { color: #e0453d; text-decoration: underline wavy; }
 .w:hover { background: var(--accent-soft); }
-@media (prefers-color-scheme: dark) {
-  .w.good { color: #5fd39a; }
-  .w.ok { color: #ffc94a; }
-  .w.bad { color: #ff7a6e; }
-}
+html.dark .w.good { color: #5fd39a; }
+  html.dark .w.ok { color: #ffc94a; }
+  html.dark .w.bad { color: #ff7a6e; }
 .clarity {
   display: inline-block; font-size: 12px; font-weight: 800; padding: 2px 8px; border-radius: 999px;
   margin-right: 6px; vertical-align: middle; color: #fff;
@@ -696,7 +691,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 }
 .review-word .ico { width: 18px; height: 18px; }
 .review-word:active { transform: translateY(2px); box-shadow: 0 1px 0 #f3b4ad; }
-@media (prefers-color-scheme: dark) { .review-word { color: #ffb4a8; background: #3a1d1b; border-color: #6b2f2a; box-shadow: 0 3px 0 #6b2f2a; } }
+html.dark .review-word { color: #ffb4a8; background: #3a1d1b; border-color: #6b2f2a; box-shadow: 0 3px 0 #6b2f2a; }
 /* drains in 12 s (REVIEW_MS in Talk.tsx): the next phrase comes by itself unless you tap a word */
 @keyframes drain { to { transform: scaleX(0); } }
 .hint { color: var(--muted); font-size: 15px; font-weight: 700; animation: breathe 2.4s ease-in-out infinite; }
@@ -886,3 +881,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .stage:not(.start) > .topic-badge + * { margin-top: auto; }
 .stage:not(.start) > .my-line { margin-bottom: auto; }
 .stage:not(.start) > .orb { margin: clamp(-18px, -1.4vh, -6px) 0; }
+
+/* The dark theme is a choice (Ajustes → Tema), not forced by the phone: in dark mode an iPhone
+   showed the app dark whether the learner wanted it or not. */
+html.dark { color-scheme: dark; }

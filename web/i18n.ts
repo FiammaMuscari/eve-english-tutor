@@ -1,7 +1,8 @@
 /**
- * The app's own words, in the learner's language. Learning English, a Spanish speaker reads the
- * app in Spanish; learning Spanish, an English speaker reads it in English. The app is written in
- * Spanish, and `tr` gives the English when that's the side in use (learner.ts decides, at load).
+ * The app's own words, in the language being learned (immersion, and what the swap's labels
+ * promise): "I'm learning English" shows the buttons in English, "Aprendo español" in Spanish.
+ * The app is written in Spanish, and `tr` gives the English on the English side. Explanations
+ * that teach (sound tips, translations) stay in the learner's own language.
  */
 import { learning } from "./learner";
 
@@ -80,6 +81,11 @@ const EN: Record<string, string> = {
     "Hands-free: sends when you stop talking (in Pronounce, the mic also opens by itself)",
   "Revisar antes de enviar": "Review before sending",
   "⏱️ Ritmo": "⏱️ Pace",
+  "🎨 Tema": "🎨 Theme",
+  Tema: "Theme",
+  Claro: "Light",
+  Oscuro: "Dark",
+  Automático: "Automatic",
   Ritmo: "Pace",
   Tranquilo: "Calm",
   Ágil: "Brisk",
@@ -124,6 +130,41 @@ const EN: Record<string, string> = {
   Calcos: "Literal translations",
   Pronunciación: "Pronunciation",
   Otros: "Other",
+  // Level
+  "Elige un tema y haz clic en Flamingo": "Pick a topic and tap Flamingo",
+  Inglés: "English",
+  "Tu inglés": "Your English",
+  "Di una frase en un chat y verás tu nivel": "Say a sentence in a chat to see your level",
+  "Tu nivel aparece con tu primera frase en Libre, Charla o Trabajo.": "Your level shows up with your first sentence in Free talk, Small talk or Work.",
+  provisional: "provisional",
+  "Cómo lo calculo": "How I measure it",
+  confianza: "confidence",
+  baja: "low",
+  media: "medium",
+  alta: "high",
+  frases: "sentences",
+  "Lo calculo con lo que dices en inglés (tus últimas 40 frases), no con cuánto practicas.":
+    "I measure it from what you say in English (your last 40 sentences), not from how much you practice.",
+  "Tu nivel": "Your level",
+  "Niveles de A1 a C2": "Levels A1 to C2",
+  Principiante: "Beginner",
+  Básico: "Elementary",
+  Intermedio: "Intermediate",
+  "Intermedio alto": "Upper intermediate",
+  Avanzado: "Advanced",
+  "Dominio total": "Mastery",
+  "Largo de tus frases": "Sentence length",
+  "Variedad de palabras": "Vocabulary variety",
+  "Conectores (because, when, which…)": "Connectors (because, when, which…)",
+  "Tiempos verbales que usas": "Verb tenses you use",
+  Precisión: "Accuracy",
+  "Opinión de Flamingo": "Flamingo's opinion",
+  "palabras por turno": "words per turn",
+  distintas: "different",
+  "por turno": "per turn",
+  "de 6": "of 6",
+  "errores cada 100 palabras": "mistakes per 100 words",
+  "Pronunciation clarity": "Pronunciation clarity",
   // Speech recognition
   "Este navegador no reconoce la voz (Firefox no lo permite). Abre Flamingo en Chrome, Edge o Safari; en el chat también puedes tocar «Escribir».":
     "This browser can't recognize speech (Firefox doesn't allow it). Open Flamingo in Chrome, Edge or Safari; in the chat you can also tap «Write».",
@@ -134,7 +175,7 @@ const EN: Record<string, string> = {
 
 /** The app's text in the learner's language. Unknown strings stay as written. */
 export function tr(spanish: string): string {
-  return learning === "es" ? (EN[spanish] ?? spanish) : spanish;
+  return learning === "en" ? (EN[spanish] ?? spanish) : spanish;
 }
 
 /** For tests: every key, to check nothing visible is left untranslated. */

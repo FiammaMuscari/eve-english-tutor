@@ -1,4 +1,5 @@
-import "./install"; // first: catches Chrome's install prompt before anything renders
+import "./theme"; // first: light or dark before anything paints
+import "./install"; // catches Chrome's install prompt before anything renders
 import { tr } from "./i18n";
 import "./learner"; // then: every request carries this device's learner id
 import { StrictMode, useState } from "react";

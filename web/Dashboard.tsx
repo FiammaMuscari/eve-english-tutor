@@ -168,12 +168,14 @@ export function Dashboard({ active = true }: { active?: boolean }) {
         </div>
         <div className="hero-text">
           <span className="hero-level">
-            {learning === "es" ? "Spanish" : data.english.cefr ? `Inglés ${data.english.cefr}` : "Tu inglés"}
+            {learning === "es" ? "Español" : data.english.cefr ? `${tr("Inglés")} ${data.english.cefr}` : tr("Tu inglés")}
           </span>
           <span className="hero-band">
-            {learning === "es" ? "Learning Spanish" : data.english.cefr
-              ? `${BAND_NAMES[data.english.cefr]}${data.english.provisional ? " · provisional" : ""}`
-              : "Di una frase en un chat y verás tu nivel"}
+            {learning === "es"
+              ? "Aprendiendo español"
+              : data.english.cefr
+                ? `${tr(BAND_NAMES[data.english.cefr]!)}${data.english.provisional ? ` · ${tr("provisional")}` : ""}`
+                : tr("Di una frase en un chat y verás tu nivel")}
           </span>
           <span className="xp-small">
             {tr("Práctica: nivel")} {data.level}
@@ -345,6 +347,16 @@ export function Dashboard({ active = true }: { active?: boolean }) {
 }
 
 const BANDS = ["A1", "A2", "B1", "B2", "C1", "C2"];
+/** The level breakdown's values, said in the interface's language ("11.2 palabras por turno"). */
+function trValue(v: string) {
+  return v
+    .replace(/palabras por turno/, tr("palabras por turno"))
+    .replace(/% distintas/, `% ${tr("distintas")}`)
+    .replace(/ por turno$/, ` ${tr("por turno")}`)
+    .replace(/ de 6$/, ` ${tr("de 6")}`)
+    .replace(/errores cada 100 palabras/, tr("errores cada 100 palabras"));
+}
+
 const BAND_NAMES: Record<string, string> = {
   A1: "Principiante",
   A2: "Básico",
@@ -358,9 +370,9 @@ const BAND_NAMES: Record<string, string> = {
 function Ladder({ cefr }: { cefr: string | null }) {
   const at = cefr ? BANDS.indexOf(cefr) : -1;
   return (
-    <ol className="ladder" aria-label={cefr ? `Tu nivel: ${cefr}, de A1 a C2` : "Niveles de A1 a C2"}>
+    <ol className="ladder" aria-label={cefr ? `${tr("Tu nivel")}: ${cefr}, A1–C2` : tr("Niveles de A1 a C2")}>
       {BANDS.map((b, i) => (
-        <li key={b} className={i < at ? "below" : i === at ? "here" : ""} title={BAND_NAMES[b]}>
+        <li key={b} className={i < at ? "below" : i === at ? "here" : ""} title={tr(BAND_NAMES[b]!)}>
           {b}
         </li>
       ))}
@@ -376,7 +388,7 @@ function EnglishLevel({ e }: { e: Progress["english"] }) {
     return (
       <>
         <Ladder cefr={null} />
-        <span className="english measuring">Tu nivel aparece con tu primera frase en Libre, Charla o Trabajo.</span>
+        <span className="english measuring">{tr("Tu nivel aparece con tu primera frase en Libre, Charla o Trabajo.")}</span>
       </>
     );
   }
@@ -385,21 +397,21 @@ function EnglishLevel({ e }: { e: Progress["english"] }) {
       <Ladder cefr={e.cefr} />
       <button type="button" className="english" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span>
-          Cómo lo calculo · {e.provisional ? "provisional" : `confianza ${e.confidence}`}
-          <small> ({e.samples} frases) {open ? "▴" : "▾"}</small>
+          {tr("Cómo lo calculo")} · {e.provisional ? tr("provisional") : `${tr("confianza")} ${tr(e.confidence ?? "")}`}
+          <small> ({e.samples} {tr("frases")}) {open ? "▴" : "▾"}</small>
         </span>
       </button>
       {open && (
         <ul className="signals">
           {e.signals.map((s) => (
             <li key={s.key}>
-              <span>{s.label}</span>
-              <b>{s.value}</b>
+              <span>{tr(s.label)}</span>
+              <b>{trValue(s.value)}</b>
               <i>{BANDS[Math.round(s.score)]}</i>
             </li>
           ))}
           <li className="signals-note">
-            Lo calculo con lo que dices en inglés (tus últimas 40 frases), no con cuánto practicas.
+            {tr("Lo calculo con lo que dices en inglés (tus últimas 40 frases), no con cuánto practicas.")}
           </li>
         </ul>
       )}

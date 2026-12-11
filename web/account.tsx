@@ -90,7 +90,7 @@ export function Account({ title }: { title?: string }) {
             .finally(() => setBusy(false));
         },
       });
-      google.accounts.id.renderButton(slot.current, { theme: "outline", size: "large", shape: "pill", text: "continue_with", locale: learning === "es" ? "en" : "es" });
+      google.accounts.id.renderButton(slot.current, { theme: "outline", size: "large", shape: "pill", text: "continue_with", locale: learning === "en" ? "en" : "es" });
     });
     return () => {
       alive = false;

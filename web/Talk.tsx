@@ -24,6 +24,7 @@ import {
 } from "./voice";
 import { Account } from "./account";
 import { learnerKey, learning, switchLearning } from "./learner";
+import { getTheme, setTheme, type Theme } from "./theme";
 import { LOCAL_PHRASES, LOCAL_PHRASES_ES, PRACTICE_INTROS, PRACTICE_INTROS_ES } from "./lines";
 import { nextClockRuns, SILENCE_CLOSE_MS, turnPause, voiceGate } from "./turn";
 import { compare, grade, isEcho, norm, PASS, phraseWords, type Attempt } from "./practice";
@@ -515,6 +516,7 @@ export function Talk({ active = true }: { active?: boolean }) {
   const handsFreeRef = useRef(handsFree);
   handsFreeRef.current = handsFree && active;
   const [showTr, setShowTr] = useSetting("showTranslation", false);
+  const [theme, setThemeState] = useState<Theme>(getTheme);
   const [savedTopic, setTopic] = useSetting("topic", "");
   // A topic saved before it left the start screen (Viajes, Comida) falls back to Libre.
   const topic = TOPICS.some((t) => t.id === savedTopic) ? savedTopic : "";
@@ -1333,6 +1335,22 @@ export function Talk({ active = true }: { active?: boolean }) {
         {tr("Revisar antes de enviar")}
       </label>
 
+      <h3 className="settings-title">{tr("🎨 Tema")}</h3>
+      <div className="seg" role="group" aria-label={tr("Tema")}>
+        {(["light", "dark", "auto"] as const).map((t) => (
+          <button
+            key={t}
+            type="button"
+            aria-pressed={theme === t}
+            onClick={() => {
+              setTheme(t);
+              setThemeState(t);
+            }}
+          >
+            {tr(t === "light" ? "Claro" : t === "dark" ? "Oscuro" : "Automático")}
+          </button>
+        ))}
+      </div>
       <h3 className="settings-title">{tr("⏱️ Ritmo")}</h3>
       <div className="seg" role="group" aria-label={tr("Ritmo")}>
         {(Object.keys(PACES) as Pace[]).map((p) => (
@@ -1361,7 +1379,7 @@ export function Talk({ active = true }: { active?: boolean }) {
         <LeavesArt className="deco deco-leaves-l" />
         <LeavesArt className="deco deco-leaves-r" />
         <CapybaraArt className="deco deco-capy" />
-        <p className="tap">{learning === "es" ? "Pick a topic and tap Flamingo" : "Elige un tema y haz clic en Flamingo"}</p>
+        <p className="tap">{tr("Elige un tema y haz clic en Flamingo")}</p>
         {/* The swap: learn English (hablas español), or the other way round. Each side keeps its
             own progress and memory; switching reloads the app clean. (No flag emoji: Windows shows
             them as letters.) */}

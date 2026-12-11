@@ -9,10 +9,10 @@ test.describe("start screen", () => {
   test("shows Flamingo, the topics and the settings", async ({ page }) => {
     await expect(page.getByRole("heading", { name: "Flamingo" })).toBeVisible();
     await expect(page.getByRole("button", { name: "Start talking with Flamingo" })).toBeVisible();
-    for (const topic of ["Libre", "Pronunciar", "Charla", "Trabajo"])
+    for (const topic of ["Free talk", "Pronounce", "Small talk", "Work"])
       await expect(page.getByText(topic, { exact: true })).toBeVisible();
     await expect(page.locator(".topics .topic")).toHaveCount(4); // few ways in, on purpose
-    await expect(page.getByRole("button", { name: "Sonido y ajustes" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sound & settings" })).toBeVisible();
   });
 
   test("fits the screen: nothing sticks out sideways", async ({ page }) => {
@@ -21,7 +21,7 @@ test.describe("start screen", () => {
   });
 
   test("buttons look the same everywhere: see-through tint, border of the same color", async ({ page }) => {
-    const style = await page.getByRole("button", { name: "Sonido y ajustes" }).evaluate((el) => {
+    const style = await page.getByRole("button", { name: "Sound & settings" }).evaluate((el) => {
       const c = getComputedStyle(el);
       return { bg: c.backgroundColor, border: c.borderTopColor, width: c.borderTopWidth, shadow: c.boxShadow };
     });
@@ -37,10 +37,10 @@ test.describe("start screen", () => {
   });
 
   test("opens the sound settings", async ({ page }) => {
-    await page.getByRole("button", { name: "Sonido y ajustes" }).click();
-    await expect(page.getByText("Flamingo habla en voz alta")).toBeVisible();
-    await expect(page.getByRole("group", { name: "Tipo de voz" })).toBeVisible();
-    await expect(page.getByRole("button", { name: /Probar la voz/ })).toBeVisible();
+    await page.getByRole("button", { name: "Sound & settings" }).click();
+    await expect(page.getByText("Flamingo speaks out loud")).toBeVisible();
+    await expect(page.getByRole("group", { name: "Voice type" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Try the voice/ })).toBeVisible();
   });
 });
 
@@ -50,7 +50,7 @@ test.describe("pronunciation practice with the mic", () => {
     await quiet(page);
     await fakeMic(page, "Good morning");
     await page.goto("/");
-    await page.getByText("Pronunciar", { exact: true }).click();
+    await page.getByText("Pronounce", { exact: true }).click();
     await page.getByRole("button", { name: /Flamingo/ }).first().click();
     await expect(page.getByText(/Nice!|Great job!|Spot on!|Nailed it!|Awesome!|Love it!|Smooth!/)).toBeVisible({
       timeout: 15_000,
@@ -63,7 +63,7 @@ test.describe("pronunciation practice with the mic", () => {
     await quiet(page);
     await fakeMic(page, "Good morning", { final: true });
     await page.goto("/");
-    await page.getByText("Pronunciar", { exact: true }).click();
+    await page.getByText("Pronounce", { exact: true }).click();
     await page.getByRole("button", { name: /Flamingo/ }).first().click();
     await expect(page.getByText(/Nice!|Great job!|Spot on!|Nailed it!|Awesome!|Love it!|Smooth!/)).toBeVisible({
       timeout: 15_000,
@@ -78,7 +78,7 @@ test("a miss keeps the screen still, and tapping the red words says the whole ph
   const sessions: string[] = [];
   page.on("request", (r) => r.url().includes("/eve/v1/session") && r.method() === "POST" && sessions.push(r.url()));
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
 
   const red = page.locator(".attempt .w.bad");
@@ -100,12 +100,12 @@ test("the phrase's own speaker button also opens the mic after saying it", async
   await fakeSpeaker(page);
   await fakeMic(page, "Good night"); // a miss: the phrase stays
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await expect(page.locator(".attempt .w.bad")).toHaveText("morning", { timeout: 15_000 });
   await expect(page.locator("button.mic.on")).toHaveCount(0);
   const before = await plays(page);
-  await page.getByRole("button", { name: "Escuchar la frase" }).click();
+  await page.getByRole("button", { name: "Hear the phrase" }).click();
   await expect.poll(() => plays(page)).toBeGreaterThan(before);
   await expect(page.locator("button.mic.on")).toBeVisible({ timeout: 10_000 });
 });
@@ -113,6 +113,7 @@ test("the phrase's own speaker button also opens the mic after saying it", async
 for (const scheme of ["light", "dark"] as const)
   test(`everything fits the screen and nothing is covered (${scheme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: scheme });
+    await page.addInitScript((t) => localStorage.setItem("flamingo.theme", t), scheme);
     await mockApi(page);
     await quiet(page);
     await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
@@ -131,10 +132,10 @@ for (const scheme of ["light", "dark"] as const)
     // Start screen: Flamingo, the four topics and the settings button, all on screen without scrolling.
     await inside(page.getByRole("button", { name: "Start talking with Flamingo" }), "Flamingo");
     for (const topic of await page.locator(".topics .topic").all()) await inside(topic, "a topic");
-    await inside(page.getByRole("button", { name: "Sonido y ajustes" }), "the settings button");
+    await inside(page.getByRole("button", { name: "Sound & settings" }), "the settings button");
 
     // Practice, after a miss (the fullest this screen gets): phrase, Flamingo, your line and the dock.
-    await page.getByText("Pronunciar", { exact: true }).click();
+    await page.getByText("Pronounce", { exact: true }).click();
     await page.getByRole("button", { name: /Flamingo/ }).first().click();
     await expect(page.locator(".phrase").first()).toBeVisible();
     await page.locator("button.mic").click();
@@ -175,7 +176,7 @@ test("with words to review on screen, your scored phrase still sits above the do
   );
   await fakeMic(page, "The sheep is full of sheep"); // 5 of 6 words: a pass, with "ship" to review
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await page.locator("button.mic").click();
   await expect(page.locator(".my-line")).toContainText("sheep");
@@ -195,10 +196,10 @@ test("Pronunciar's Chat popup lists the phrases you tried, each with a button to
   await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
   await fakeMic(page, "Good night"); // a miss on "Good morning"
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await page.locator(".dock").getByText("Chat").click();
-  await expect(page.getByText(/Aquí verás las frases que practiques/)).toBeVisible();
+  await expect(page.getByText(/The phrases you practice show up here/)).toBeVisible();
   await page.locator(".scrim").click({ position: { x: 5, y: 5 } });
   await page.locator("button.mic").click();
   await expect(page.locator(".my-line")).toContainText("Good night");
@@ -209,7 +210,7 @@ test("Pronunciar's Chat popup lists the phrases you tried, each with a button to
   await expect(row).toHaveCount(1);
   await expect(row.locator(".w.bad")).toHaveText("morning");
   const before = await plays(page);
-  await row.getByRole("button", { name: "Escuchar: Good morning" }).click();
+  await row.getByRole("button", { name: "Listen: Good morning" }).click();
   await expect.poll(() => plays(page)).toBeGreaterThan(before);
 });
 
@@ -221,7 +222,7 @@ test("a word that came out as another one gets a tip about that sound", async ({
   );
   await fakeMic(page, "The sheep is big");
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await expect(page.locator(".attempt .w.ok")).toHaveText("ship", { timeout: 15_000 }); // said with an accent: amber, it counts
   await expect(page.locator(".confusion")).toHaveText(/«ship» sonó como «sheep»: su i es corta/);
@@ -233,18 +234,18 @@ test("tapping Flamingo says the phrase again and never records", async ({ page }
   await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
   await fakeMic(page, "Good morning");
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await expect(page.locator(".phrase", { hasText: "Good morning" }).first()).toBeVisible();
   await expect.poll(() => plays(page)).toBeGreaterThan(0);
   const before = await plays(page);
-  await page.getByRole("button", { name: "Escuchar a Flamingo de nuevo" }).click();
+  await page.getByRole("button", { name: "Hear Flamingo again" }).click();
   await expect.poll(() => plays(page)).toBeGreaterThan(before);
   await page.waitForTimeout(2500); // longer than the gap before the mic opens by itself
   await expect(page.locator("button.mic.on")).toHaveCount(0);
 });
 
-test("Pronunciar: Flamingo speaks first (a short line, then the phrase), then the mic opens", async ({ page }) => {
+test("Pronounce: Flamingo speaks first (a short line, then the phrase), then the mic opens", async ({ page }) => {
   await mockApi(page);
   await fakeSpeaker(page);
   await fakeMic(page, "Good morning");
@@ -255,7 +256,7 @@ test("Pronunciar: Flamingo speaks first (a short line, then the phrase), then th
     if (/\/voice\/[0-9a-f]+\.wav$/.test(r.url())) recorded.push(r.url());
   });
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   // The tap is answered at once: a sign that the voice is coming, then the voice.
   await expect.poll(() => plays(page)).toBeGreaterThan(0);
@@ -277,11 +278,11 @@ test("every request carries this device's own learner id, the same one after a r
     if (new URL(r.url()).pathname.startsWith("/eve/v1/")) ids.add(r.headers()["x-flamingo-learner"] ?? "(none)");
   });
   await page.goto("/");
-  await page.getByRole("button", { name: "Mi progreso" }).click();
-  await expect(page.getByText("Inglés B1")).toBeVisible();
+  await page.getByRole("button", { name: "My progress" }).click();
+  await expect(page.getByText("English B1")).toBeVisible();
   await page.reload();
-  await page.getByRole("button", { name: "Mi progreso" }).click();
-  await expect(page.getByText("Inglés B1")).toBeVisible();
+  await page.getByRole("button", { name: "My progress" }).click();
+  await expect(page.getByText("English B1")).toBeVisible();
   expect([...ids]).toHaveLength(1);
   expect([...ids][0]).toMatch(/^[A-Za-z0-9-]{16,64}$/);
 });
@@ -313,17 +314,17 @@ test("signing in with Google moves this device to the account's progress, and si
   const box = (await button.boundingBox())!;
   expect(box.y + box.height, "the sign-in button is on screen").toBeLessThanOrEqual(page.viewportSize()!.height);
   await button.click();
-  await expect(page.getByText("Hola, Ana")).toBeVisible();
-  await page.getByRole("button", { name: "Mi progreso" }).click();
-  await expect(page.getByText("Inglés B1")).toBeVisible();
+  await expect(page.getByText("Hi, Ana")).toBeVisible();
+  await page.getByRole("button", { name: "My progress" }).click();
+  await expect(page.getByText("English B1")).toBeVisible();
   expect(ids.at(-1), "requests now carry the account's learner id").toBe(ACCOUNT);
-  await page.getByRole("button", { name: "Hablar" }).click();
-  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await page.getByRole("button", { name: "Talk" }).click();
+  await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByRole("button", { name: "Continuar con Google" })).toBeVisible();
   expect(await page.evaluate(() => localStorage.getItem("flamingo.learner"))).not.toBe(ACCOUNT);
 });
 
-test("the swap turns the app round: learning Spanish has its own id, chats only, and switches back", async ({ page }) => {
+test("the swap turns the app round: learning Spanish has its own id, and switches back", async ({ page }) => {
   await mockApi(page);
   await quiet(page);
   const ids: string[] = [];
@@ -331,58 +332,61 @@ test("the swap turns the app round: learning Spanish has its own id, chats only,
     if (r.url().endsWith("/eve/v1/flamingo/voice-status")) ids.push(r.headers()["x-flamingo-learner"] ?? "");
   });
   await page.goto("/");
-  await expect(page.getByText("Elige un tema y haz clic en Flamingo")).toBeVisible();
+  await expect(page.getByText("Pick a topic and tap Flamingo")).toBeVisible();
   await expect(page.locator(".topics .topic")).toHaveCount(4);
   await page.getByRole("button", { name: /Aprendo español/ }).click();
-  // The app reloads on the Spanish side.
-  await expect(page.getByText("Pick a topic and tap Flamingo")).toBeVisible();
-  await expect(page.getByRole("button", { name: /Aprendo español/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".topics .topic")).toHaveCount(4); // Pronunciar too, with Spanish phrases
-  await page.getByRole("button", { name: "My progress" }).click();
-  await expect(page.locator(".hero-level")).toHaveText("Spanish");
-  await page.getByRole("button", { name: "Talk" }).click();
-  await page.getByRole("button", { name: /I'm learning English/ }).click();
+  // The app reloads on the Spanish side, its interface in Spanish.
   await expect(page.getByText("Elige un tema y haz clic en Flamingo")).toBeVisible();
+  await expect(page.getByRole("button", { name: /Aprendo español/ })).toHaveAttribute("aria-pressed", "true");
   await expect(page.locator(".topics .topic")).toHaveCount(4);
+  await page.getByRole("button", { name: "Mi progreso" }).click();
+  await expect(page.locator(".hero-level")).toHaveText("Español");
+  await page.getByRole("button", { name: "Hablar" }).click();
+  await page.getByRole("button", { name: /I'm learning English/ }).click();
+  await expect(page.getByText("Pick a topic and tap Flamingo")).toBeVisible();
   // Same device, two learners: the Spanish side is the id plus "_es".
   expect(ids.at(0)).toMatch(/^[A-Za-z0-9-]{16,64}$/);
   expect(ids.some((id) => id === `${ids[0]}_es`)).toBe(true);
   expect(ids.at(-1)).toBe(ids[0]);
 });
 
-test("learning Spanish, the whole app is in English: start, practice, chat, settings, progress", async ({ page }) => {
-  await mockApi(page);
-  await quiet(page);
-  await page.addInitScript(() => {
-    localStorage.setItem("flamingo.learning", "es");
-    localStorage.setItem("flamingo.handsFree", "false");
+for (const side of ["en", "es"] as const)
+  test(`the whole interface is in the language being learned (${side})`, async ({ page }) => {
+    await mockApi(page);
+    await quiet(page);
+    await page.addInitScript((l) => {
+      localStorage.setItem("flamingo.learning", l);
+      localStorage.setItem("flamingo.handsFree", "false");
+    }, side);
+    await page.route("**/eve/v1/flamingo/account", (r) => r.fulfill({ json: { googleClientId: "" } }));
+    // Interface words of the OTHER language must not show up.
+    const OTHER =
+      side === "en"
+        ? /\b(Siguiente|Ajustes|Nueva|Sonido|Elige|Toca|Habla cuando|Escuchar|Repasa|Velocidad|Volumen|Probar|Micrófono|Manos libres|Revisar|Ritmo|Tranquilo|Cuenta|racha|claridad|correcciones|Tu práctica|Vuelven|Repite|Ver todo|Práctica|Pronunciar|Libre|Charla|Trabajo|Instalar|Tema)\b/
+        : /\b(Next|Settings|Sound|Pick a topic|Tap|Listen|Speed|Volume|Microphone|Hands-free|Pace|Calm|Account|streak|clarity|corrections|Your practice|Back today|Say these|See all|Practice|Pronounce|Free talk|Small talk|Work|Install|Theme)\b/;
+    const check = async (where: string) => {
+      const text = (await page.locator("body").innerText()).replace(/I'm learning English|Aprendo español/g, "");
+      expect(OTHER.exec(text)?.[0], `wrong language on the ${where}`).toBeUndefined();
+    };
+    const t = (en: string, es: string) => (side === "en" ? en : es);
+    await page.goto("/");
+    await check("start screen");
+    await page.getByRole("button", { name: t("Sound & settings", "Sonido y ajustes") }).click();
+    await check("start settings");
+    await page.locator(".scrim").click({ position: { x: 5, y: 5 } });
+    await page.getByText(t("Pronounce", "Pronunciar"), { exact: true }).click();
+    await page.getByRole("button", { name: /Flamingo/ }).first().click();
+    await expect(page.locator(".phrase").first()).toBeVisible();
+    await check("practice screen");
+    await page.locator(".dock").getByText("Chat").click();
+    await check("chat popup");
+    await page.locator(".dock").getByText(t("Settings", "Ajustes")).click();
+    await check("settings popup");
+    await page.locator(".scrim").click({ position: { x: 5, y: 5 } });
+    await page.getByRole("button", { name: t("My progress", "Mi progreso") }).click();
+    await expect(page.locator(".hero-level")).toHaveText(t("English B1", "Español"));
+    await check("progress screen");
   });
-  await page.route("**/eve/v1/flamingo/account", (r) => r.fulfill({ json: { googleClientId: "" } }));
-  // Words of the app's own Spanish interface that must not show up on the English side.
-  const SPANISH = /\b(Siguiente|Ajustes|Nueva|Sonido|ajustes|Elige|Toca|Habla cuando|Escuchar|Repasa|Velocidad|Volumen|Probar|Micrófono|Manos libres|Revisar|Ritmo|Tranquilo|Cuenta|racha|claridad|palabras|correcciones|Tu práctica|Vuelven|Repite|Ver todo|Práctica|Pronunciar|Libre|Charla|Trabajo|Instalar)\b/;
-  const check = async (where: string) => {
-    const text = await page.locator("body").innerText();
-    const found = SPANISH.exec(text.replace("Aprendo español", ""));
-    expect(found?.[0], `Spanish left on the ${where}`).toBeUndefined();
-  };
-  await page.goto("/");
-  await check("start screen");
-  await page.getByRole("button", { name: "Sound & settings" }).click();
-  await check("start settings");
-  await page.locator(".scrim").click({ position: { x: 5, y: 5 } });
-  await page.getByText("Pronounce", { exact: true }).click();
-  await page.getByRole("button", { name: /Flamingo/ }).first().click();
-  await expect(page.locator(".phrase").first()).toBeVisible();
-  await check("practice screen");
-  await page.locator(".dock").getByText("Chat").click();
-  await check("chat popup");
-  await page.locator(".dock").getByText("Settings").click();
-  await check("settings popup");
-  await page.locator(".scrim").click({ position: { x: 5, y: 5 } });
-  await page.getByRole("button", { name: "My progress" }).click();
-  await expect(page.locator(".hero-level")).toHaveText("Spanish");
-  await check("progress screen");
-});
 
 test("Pronunciar in Spanish: a Spanish phrase, scored in Spanish, with a tip in English", async ({ page }) => {
   await mockApi(page);
@@ -396,7 +400,7 @@ test("Pronunciar in Spanish: a Spanish phrase, scored in Spanish, with a tip in 
   );
   await fakeMic(page, "Pero el pero no para");
   await page.goto("/");
-  await page.getByText("Pronounce", { exact: true }).click();
+  await page.getByText("Pronunciar", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await expect(page.locator(".phrase", { hasText: "Pero el perro no para." }).first()).toBeVisible();
   await page.locator("button.mic").click();
@@ -406,21 +410,21 @@ test("Pronunciar in Spanish: a Spanish phrase, scored in Spanish, with a tip in 
   await expect(page.locator(".confusion")).toContainText("roll the rr");
 });
 
-test("Pronunciar never hangs: with the server down it starts with one of the app's own phrases", async ({ page }) => {
+test("Pronounce never hangs: with the server down it starts with one of the app's own phrases", async ({ page }) => {
   await mockApi(page);
   await fakeSpeaker(page);
   await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
   await page.route("**/eve/v1/flamingo/phrase", (route) => route.fulfill({ status: 503, body: "down" }));
   await page.route("**/eve/v1/flamingo/tts-stream", (route) => route.fulfill({ status: 503, body: "down" }));
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   // A phrase is on screen right away, and the practice goes on: the mic is there to tap.
   await expect(page.locator(".phrase")).toBeVisible({ timeout: 6000 });
   await expect(page.locator(".phrase")).not.toHaveText("");
   // And Flamingo says it, in its own voice: the app's own phrases are recorded.
   await expect.poll(() => plays(page), { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
-  await expect(page.getByText(/Toca el micrófono y dila/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Tap the mic and say it/)).toBeVisible({ timeout: 15_000 });
 });
 
 test("Flamingo still speaks after the recognizer closes by itself", async ({ page }) => {
@@ -444,15 +448,15 @@ test("Flamingo still speaks after the recognizer closes by itself", async ({ pag
     Object.assign(window, { SpeechRecognition: BrokenRecognition, webkitSpeechRecognition: BrokenRecognition });
   });
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await expect(page.locator(".phrase", { hasText: "Good morning" }).first()).toBeVisible();
   // The mic opened by itself after the phrase and closed with the error: it is shown, once.
-  await expect(page.getByText(/El reconocimiento de voz necesita conexión/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/Speech recognition needs an internet connection/)).toBeVisible({ timeout: 15_000 });
   await expect(page.locator("button.mic.on")).toHaveCount(0);
   // The app used to think the mic was still open from here on, and Flamingo never spoke again.
   const before = await plays(page);
-  await page.getByRole("button", { name: "Escuchar a Flamingo de nuevo" }).click();
+  await page.getByRole("button", { name: "Hear Flamingo again" }).click();
   await expect.poll(() => plays(page)).toBeGreaterThan(before);
 });
 
@@ -462,7 +466,7 @@ test("the chat is a popup: opening and closing it moves nothing on screen", asyn
   await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
   await fakeMic(page, "Good morning");
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await expect(page.locator(".phrase", { hasText: "Good morning" }).first()).toBeVisible();
   const places = async () => {
@@ -480,7 +484,7 @@ test("the chat is a popup: opening and closing it moves nothing on screen", asyn
     expect(same).toBe(true);
   }).toPass({ timeout: 10_000 });
 
-  for (const name of ["Chat", "Ajustes"]) {
+  for (const name of ["Chat", "Settings"]) {
     await page.locator(".dock").getByText(name).click();
     const sheet = page.locator(".sheet");
     await expect(sheet).toBeVisible();
@@ -513,13 +517,13 @@ test("after Flamingo speaks the mic opens by itself, waits for a voice, and can 
     Object.assign(window, { SpeechRecognition: Silent, webkitSpeechRecognition: Silent });
   });
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await expect(page.locator("button.mic.on")).toBeVisible({ timeout: 10_000 });
-  await expect(page.getByText(/Habla cuando quieras/)).toBeVisible();
-  await page.getByRole("button", { name: /De nuevo/ }).click();
+  await expect(page.getByText(/Speak whenever you're ready/)).toBeVisible();
+  await page.getByRole("button", { name: /Again/ }).click();
   await expect(page.locator("button.mic.on")).toBeVisible();
-  await expect(page.getByText(/Habla cuando quieras/)).toBeVisible();
+  await expect(page.getByText(/Speak whenever you're ready/)).toBeVisible();
 });
 
 test("leaving Pronunciar after trying a phrase counts the session", async ({ page }) => {
@@ -532,10 +536,10 @@ test("leaving Pronunciar after trying a phrase counts the session", async ({ pag
     await route.fulfill({ json: { saved: true } });
   });
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await expect(page.locator(".attempt")).toBeVisible({ timeout: 15_000 });
-  await page.locator(".dock").getByText("Nueva").click();
+  await page.locator(".dock").getByText("New").click();
   await expect.poll(() => ended.length).toBe(1);
   expect(ended[0]).toMatchObject({ topic: "pronunciation" });
   expect(ended[0]!.turns).toBeGreaterThanOrEqual(1);
@@ -546,9 +550,9 @@ test("the bottom menu never scrolls away, even when the page is taller than the 
   await quiet(page);
   await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
-  await page.locator(".dock").getByText("Ajustes").click(); // a long panel: the page grows
+  await page.locator(".dock").getByText("Settings").click(); // a long panel: the page grows
   await expect(page.locator(".sheet.settings")).toBeVisible();
   const height = page.viewportSize()!.height;
   for (const y of [0, 100_000]) {
@@ -571,7 +575,7 @@ test("the bottom menu stays on screen, even with a panel open", async ({ page })
   await quiet(page);
   await fakeMic(page, "Good morning");
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   const dock = page.locator(".dock");
   await expect(dock).toBeVisible();
@@ -598,52 +602,52 @@ test("explains what to do in a browser that can't recognize speech (Firefox)", a
     delete (window as { webkitSpeechRecognition?: unknown }).webkitSpeechRecognition;
   });
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
-  await expect(page.getByText(/Este navegador no reconoce la voz/)).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText(/This browser can't recognize speech/)).toBeVisible({ timeout: 15_000 });
 });
 
 test.describe("progress", () => {
   test("shows the measured English level and how it's calculated", async ({ page }) => {
     await mockApi(page, MEASURED);
     await page.goto("/");
-    await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.getByText("Inglés B1")).toBeVisible();
-    await expect(page.getByText("Intermedio", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "My progress" }).click();
+    await expect(page.getByText("English B1")).toBeVisible();
+    await expect(page.getByText("Intermediate", { exact: true })).toBeVisible();
     // The six steps, A1 to C2, with theirs lit.
     await expect(page.locator(".ladder li")).toHaveText(["A1", "A2", "B1", "B2", "C1", "C2"]);
     await expect(page.locator(".ladder li.here")).toHaveText("B1");
-    await expect(page.getByText(/Práctica: nivel 4/)).toBeVisible();
-    const level = page.getByRole("button", { name: /Cómo lo calculo/ });
-    await expect(level).toContainText("confianza media");
+    await expect(page.getByText(/Practice: level 4/)).toBeVisible();
+    const level = page.getByRole("button", { name: /How I measure it/ });
+    await expect(level).toContainText("confidence medium");
     await level.click();
-    await expect(page.getByText("Largo de tus frases")).toBeVisible();
-    await expect(page.getByText("11.2 palabras por turno")).toBeVisible();
+    await expect(page.getByText("Sentence length")).toBeVisible();
+    await expect(page.getByText("11.2 words per turn")).toBeVisible();
   });
 
   test("shows what Flamingo knows about you and what comes back today", async ({ page }) => {
     await mockApi(page, MEASURED);
     await page.goto("/");
-    await page.getByRole("button", { name: "Mi progreso" }).click();
+    await page.getByRole("button", { name: "My progress" }).click();
     await expect(page.locator(".about-chip.world")).toContainText("professional kitchen");
     await expect(page.locator(".about-chip")).toHaveCount(3);
     await expect(page.locator(".review-list li")).toContainText("call it a day");
-    await expect(page.getByText("3 ya aprendidas")).toBeVisible();
+    await expect(page.getByText("3 already learned")).toBeVisible();
   });
 
   test("invites a new learner to say what they do", async ({ page }) => {
     await mockApi(page, NEW_LEARNER);
     await page.goto("/");
-    await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.getByText(/Cuéntale a qué te dedicas/)).toBeVisible();
+    await page.getByRole("button", { name: "My progress" }).click();
+    await expect(page.getByText(/Tell Flamingo what you do/)).toBeVisible();
   });
 
   test("never says \"measuring\": a new learner sees how to get their level, then a provisional one", async ({ page }) => {
     await mockApi(page, NEW_LEARNER);
     await page.goto("/");
-    await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.locator(".hero-level")).toHaveText("Tu inglés");
-    await expect(page.getByText(/Tu nivel aparece con tu primera frase/)).toBeVisible();
+    await page.getByRole("button", { name: "My progress" }).click();
+    await expect(page.locator(".hero-level")).toHaveText("Your English");
+    await expect(page.getByText(/Your level shows up with your first sentence/)).toBeVisible();
     await expect(page.getByText(/midiendo/i)).toHaveCount(0);
     await expect(page.locator(".ladder li")).toHaveCount(6);
     await expect(page.locator(".ladder li.here")).toHaveCount(0);
@@ -652,16 +656,16 @@ test.describe("progress", () => {
   test("going back to it shows the last numbers at once, no reload", async ({ page }) => {
     await mockApi(page, MEASURED);
     await page.goto("/");
-    await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.getByText("Inglés B1")).toBeVisible();
-    await page.getByRole("button", { name: "Hablar" }).click();
+    await page.getByRole("button", { name: "My progress" }).click();
+    await expect(page.getByText("English B1")).toBeVisible();
+    await page.getByRole("button", { name: "Talk" }).click();
     // The server is slow now: the dashboard must not wait for it.
     await page.route("**/eve/v1/flamingo/progress", async (route) => {
       await new Promise((r) => setTimeout(r, 4000));
       await route.fulfill({ json: MEASURED });
     });
-    await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.getByText("Inglés B1")).toBeVisible({ timeout: 500 });
+    await page.getByRole("button", { name: "My progress" }).click();
+    await expect(page.getByText("English B1")).toBeVisible({ timeout: 500 });
     // No loading placeholder instead of the dashboard.
     await expect(page.locator("p.muted", { hasText: /^…$/ })).toHaveCount(0);
   });
@@ -672,11 +676,11 @@ test.describe("progress", () => {
     await page.route("**/eve/v1/flamingo/progress", (route) => route.fulfill({ json: progress }));
     await page.clock.install();
     await page.goto("/");
-    await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.getByText(/Tu nivel aparece con tu primera frase/)).toBeVisible();
+    await page.getByRole("button", { name: "My progress" }).click();
+    await expect(page.getByText(/Your level shows up with your first sentence/)).toBeVisible();
     progress = MEASURED;
     await page.clock.runFor(9_000);
-    await expect(page.getByText("Inglés B1")).toBeVisible();
+    await expect(page.getByText("English B1")).toBeVisible();
   });
 });
 
