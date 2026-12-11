@@ -876,3 +876,12 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 /* The swap always fits: on a narrow phone the labels get smaller, never cut. */
 .learn-swap { max-width: calc(100% - 8px); }
 .learn-swap button { padding: 6px clamp(8px, 2.6vw, 12px); font-size: clamp(11px, 3.2vw, 13px); }
+
+/* ---------- Talk and practice screens: one group, not stretched ----------
+   The line to say (or Flamingo's line), Flamingo and your line form one group, centered in the
+   room between the topic badge and the dock, with the same small gap inside. Spreading them over
+   the whole height left "Toca el micrófono" far below Flamingo, right on top of the dock. */
+.stage:not(.start) { justify-content: flex-start; gap: clamp(8px, 1.6vh, 16px); }
+.stage:not(.start) > .topic-badge + * { margin-top: auto; }
+.stage:not(.start) > .my-line { margin-bottom: auto; }
+.stage:not(.start) > .orb { margin: clamp(-18px, -1.4vh, -6px) 0; }
