@@ -885,3 +885,10 @@ html.dark .review-word { color: #ffb4a8; background: #3a1d1b; border-color: #6b2
 /* The dark theme is a choice (Ajustes → Tema), not forced by the phone: in dark mode an iPhone
    showed the app dark whether the learner wanted it or not. */
 html.dark { color-scheme: dark; }
+
+/* A thin, quiet scrollbar for the popups (the Chat history above all): visible enough to show
+   there's more, never in the way. */
+.stage > .sheet { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--muted) 45%, transparent) transparent; }
+.stage > .sheet::-webkit-scrollbar { width: 4px; }
+.stage > .sheet::-webkit-scrollbar-track { background: transparent; margin: 14px 0; }
+.stage > .sheet::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 99px; }

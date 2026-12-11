@@ -57,6 +57,12 @@ const ALL_TOPICS = [
 ];
 const TOPICS = ALL_TOPICS;
 
+/**
+ * The Chat popup keeps the latest 20 (phrases practiced, or lines of the chat): the oldest goes
+ * away as a new one comes in. Oldest at the top, newest at the bottom, opened at the bottom.
+ */
+const HISTORY_MAX = 20;
+
 /** In a chat Flamingo may end with `Say: "…"`: a phrase to repeat, shown as a card and scored. */
 const PHRASE_RE = /Say:\s*["“]([^"”]+)["”]/i;
 
@@ -1080,7 +1086,7 @@ export function Talk({ active = true }: { active?: boolean }) {
   const historyRef = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (panel === "history") historyRef.current?.scrollTo(0, historyRef.current.scrollHeight);
-  }, [panel]);
+  }, [panel, practiced.length, messages.length]); // open, or something new while open: the latest, at the bottom
 
   /** Restart the take: drop what the mic has so far and listen again. */
   function redo() {
@@ -1200,7 +1206,7 @@ export function Talk({ active = true }: { active?: boolean }) {
         if (session.current) session.current.turns++;
         setPracticeAttempt(attempt);
         const phrase = target!;
-        setPracticed((list) => [...list.filter((p) => p.phrase !== phrase), { phrase, attempt }].slice(-30));
+        setPracticed((list) => [...list.filter((p) => p.phrase !== phrase), { phrase, attempt }].slice(-HISTORY_MAX));
         if (attempt.score >= PASS) void passPhrase(myRound, heard, attempt);
         else missPhrase(heard, attempt);
         return;
@@ -1717,7 +1723,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           ) : (
             messages.length === 0 && <p className="muted history-empty">{tr("Aquí verás lo que hablen.")}</p>
           )}
-          {messages.map((m) => (
+          {messages.slice(-HISTORY_MAX).map((m) => (
             <div key={m.id} className={`bubble ${m.role}`}>
               {m.role === "user" ? (
                 <Translatable text={m.text}>

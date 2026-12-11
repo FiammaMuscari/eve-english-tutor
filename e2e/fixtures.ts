@@ -136,9 +136,9 @@ export const plays = (page: Page) => page.evaluate(() => (window as unknown as {
  * results and then ends WITHOUT ever marking them final (with `final: true`, like desktop and
  * Safari, it marks them final). Every browser engine gets it, so the voice flow is testable in all.
  */
-export async function fakeMic(page: Page, said: string, opts: { final?: boolean } = {}) {
+export async function fakeMic(page: Page, said: string, opts: { final?: boolean; always?: boolean } = {}) {
   await page.addInitScript(
-    ({ said, final }) => {
+    ({ said, final, always }) => {
       let made = 0;
       class FakeRecognition {
         lang = "";
@@ -155,7 +155,7 @@ export async function fakeMic(page: Page, said: string, opts: { final?: boolean 
           this.active = true;
           const result = (text: string, isFinal: boolean) =>
             this.onresult?.({ results: [Object.assign([{ transcript: text, confidence: isFinal ? 0.9 : 0 }], { isFinal })] });
-          if (this.n === 1) {
+          if (this.n === 1 || always) {
             this.timers.push(window.setTimeout(() => result(said.split(" ")[0]!, false), 150));
             this.timers.push(window.setTimeout(() => result(said, final), 300));
             this.timers.push(window.setTimeout(() => this.end(), 450));
@@ -184,7 +184,7 @@ export async function fakeMic(page: Page, said: string, opts: { final?: boolean 
       }
       Object.assign(window, { SpeechRecognition: FakeRecognition, webkitSpeechRecognition: FakeRecognition });
     },
-    { said, final: opts.final ?? false },
+    { said, final: opts.final ?? false, always: opts.always ?? false },
   );
 }
 

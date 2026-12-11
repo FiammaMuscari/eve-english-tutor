@@ -214,6 +214,37 @@ test("Pronunciar's Chat popup lists the phrases you tried, each with a button to
   await expect.poll(() => plays(page)).toBeGreaterThan(before);
 });
 
+test("the Chat popup keeps the latest 20 practices, newest at the bottom, scrolled there", async ({ page }) => {
+  await mockApi(page);
+  await quiet(page);
+  await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
+  // 23 phrases, each with its own word (digits would be spelled out on screen).
+  const WORDS = "apple banana cherry dragon eagle falcon garden harbor island jungle kettle lemon mango nectar orange pepper quartz river salmon tiger umbrella violet walnut".split(" ");
+  let n = 0;
+  await page.route("**/eve/v1/flamingo/phrase", (route) => route.fulfill({ json: { text: `Say ${WORDS[n++ % WORDS.length]}`, kind: "everyday", level: "A" } }));
+  await fakeMic(page, "Say", { always: true });
+  await page.goto("/");
+  await page.getByText("Pronounce", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  for (let i = 0; i < 23; i++) {
+    await expect(page.locator(".phrase").first()).toContainText("Say");
+    await page.locator("button.mic").click();
+    await expect(page.locator(".my-line")).toContainText("Say");
+    await page.locator("button.mic").click();
+    await expect(page.locator(".attempt").first()).toBeVisible({ timeout: 15_000 });
+    await page.locator(".dock").getByText("Next").click();
+  }
+  await page.locator(".dock").getByText("Chat").click();
+  const rows = page.locator(".sheet.history .bubble.practiced");
+  await expect(rows).toHaveCount(20);
+  const texts = await rows.allInnerTexts();
+  const nums = texts.map((t) => WORDS.findIndex((w) => t.includes(w)));
+  expect(nums.join(","), "oldest on top, newest at the bottom").toBe([...nums].sort((a, b) => a - b).join(","));
+  expect(nums.at(-1)! - nums[0]!).toBe(19);
+  const at = await page.locator(".sheet.history").evaluate((el) => el.scrollHeight - el.clientHeight - el.scrollTop);
+  expect(at, "opened at the bottom").toBeLessThan(4);
+});
+
 test("a word that came out as another one gets a tip about that sound", async ({ page }) => {
   await mockApi(page);
   await fakeSpeaker(page);
@@ -347,7 +378,9 @@ test("the swap turns the app round: learning Spanish has its own id, and switche
   // Same device, two learners: the Spanish side is the id plus "_es".
   expect(ids.at(0)).toMatch(/^[A-Za-z0-9-]{16,64}$/);
   expect(ids.some((id) => id === `${ids[0]}_es`)).toBe(true);
-  expect(ids.at(-1)).toBe(ids[0]);
+  // After switching back, the next request carries the English side's id again (it can come a
+  // moment after the reload on WebKit).
+  await expect.poll(() => ids.at(-1)).toBe(ids[0]);
 });
 
 for (const side of ["en", "es"] as const)
