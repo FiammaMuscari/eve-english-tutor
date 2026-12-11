@@ -31,6 +31,26 @@ function load() {
 
 export const learnerId = load();
 
+/** This device takes an account's learner id (after signing in). True when it changed: reload to use it. */
+export function adoptLearner(id: string) {
+  if (!/^[A-Za-z0-9_-]{16,64}$/.test(id) || id === learnerId) return false;
+  try {
+    localStorage.setItem(KEY, id);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Signing out: this device gets a new id on the next load, so the account's progress stays with the account. */
+export function forgetLearner() {
+  try {
+    localStorage.removeItem(KEY);
+  } catch {
+    /* nothing to forget */
+  }
+}
+
 if (typeof window !== "undefined" && typeof window.fetch === "function") {
   const send = window.fetch.bind(window);
   window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {

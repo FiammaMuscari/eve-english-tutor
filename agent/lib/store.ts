@@ -332,6 +332,35 @@ async function writeStored(data: FlamingoData, etag?: string, learner?: string):
   }
 }
 
+/** A small JSON document next to the progress files (an account's pointer to its learner). */
+export async function readDoc<T>(relative: string): Promise<T | null> {
+  try {
+    if (!usesBlob()) return JSON.parse(await readFile(path.join(dataDir(), relative), "utf8")) as T;
+    const { get } = await import("@vercel/blob");
+    const found = await get(`flamingo/${relative}`, { access: "private", useCache: false });
+    if (!found || found.statusCode !== 200) return null;
+    return JSON.parse(await new Response(found.stream).text()) as T;
+  } catch {
+    return null;
+  }
+}
+
+export async function writeDoc(relative: string, doc: unknown) {
+  if (!usesBlob()) {
+    const file = path.join(dataDir(), relative);
+    await mkdir(path.dirname(file), { recursive: true });
+    await writeFile(file, JSON.stringify(doc));
+    return;
+  }
+  const { put } = await import("@vercel/blob");
+  await put(`flamingo/${relative}`, JSON.stringify(doc), {
+    access: "private",
+    contentType: "application/json",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+  });
+}
+
 export async function readData(learner?: string): Promise<FlamingoData> {
   try {
     return (await readStored(learner)).data;

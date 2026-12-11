@@ -81,6 +81,23 @@ export default defineChannel({
       });
     }),
 
+    // Sign-in with Google (lib/account.ts). Off (an empty id) until GOOGLE_CLIENT_ID is set.
+    GET("/eve/v1/flamingo/account", async () => {
+      const { googleClientId } = await import("../lib/account");
+      return Response.json({ googleClientId: googleClientId() });
+    }),
+
+    // Body: { credential } (Google's ID token). Answers with the account's learner id and name.
+    POST("/eve/v1/flamingo/sign-in", async (request) => {
+      const { googleClientId, learnerOfAccount, rememberName, verifyGoogle } = await import("../lib/account");
+      const body = (await request.json().catch(() => ({}))) as { credential?: unknown };
+      const user = await verifyGoogle(body.credential, googleClientId());
+      if (!user) return Response.json({ error: "No pude comprobar tu cuenta de Google." }, { status: 401 });
+      const learner = await learnerOfAccount(user, learnerOf(request));
+      await rememberName(learner, user.name).catch(() => {});
+      return Response.json({ learner, name: user.name });
+    }),
+
     // Asks the planner (through Flamingo) for a new weekly plan or today's challenge.
     POST("/eve/v1/flamingo/plan/:kind", async (request, { from, params }) => {
       const who = learnerOf(request);

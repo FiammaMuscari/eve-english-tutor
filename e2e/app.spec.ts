@@ -260,6 +260,43 @@ test("every request carries this device's own learner id, the same one after a r
   expect([...ids][0]).toMatch(/^[A-Za-z0-9-]{16,64}$/);
 });
 
+test("signing in with Google moves this device to the account's progress, and signing out leaves it", async ({ page }) => {
+  await mockApi(page);
+  await quiet(page);
+  const ACCOUNT = "acc0unt0-1111-4222-8333-444444444444";
+  await page.route("**/eve/v1/flamingo/account", (route) => route.fulfill({ json: { googleClientId: "test.apps.googleusercontent.com" } }));
+  await page.route("**/eve/v1/flamingo/sign-in", (route) => route.fulfill({ json: { learner: ACCOUNT, name: "Ana" } }));
+  // Google's script, faked: its button calls the app back with a credential, like the real one.
+  await page.route("https://accounts.google.com/gsi/client", (route) =>
+    route.fulfill({
+      contentType: "text/javascript",
+      body: `window.google = { accounts: { id: {
+        initialize(o) { window.__gsi = o; },
+        renderButton(el) { const b = document.createElement("button"); b.textContent = "Continuar con Google"; b.onclick = () => window.__gsi.callback({ credential: "x".repeat(60) }); el.replaceChildren(b); },
+        disableAutoSelect() {},
+      } } };`,
+    }),
+  );
+  const ids: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/eve/v1/flamingo/progress")) ids.push(r.headers()["x-flamingo-learner"] ?? "");
+  });
+  await page.goto("/");
+  const button = page.getByRole("button", { name: "Continuar con Google" });
+  await expect(button).toBeVisible();
+  const box = (await button.boundingBox())!;
+  expect(box.y + box.height, "the sign-in button is on screen").toBeLessThanOrEqual(page.viewportSize()!.height);
+  await button.click();
+  await expect(page.getByText("Hola, Ana")).toBeVisible();
+  await page.getByRole("button", { name: "Mi progreso" }).click();
+  await expect(page.getByText("Inglés B1")).toBeVisible();
+  expect(ids.at(-1), "requests now carry the account's learner id").toBe(ACCOUNT);
+  await page.getByRole("button", { name: "Hablar" }).click();
+  await page.getByRole("button", { name: "Cerrar sesión" }).click();
+  await expect(page.getByRole("button", { name: "Continuar con Google" })).toBeVisible();
+  expect(await page.evaluate(() => localStorage.getItem("flamingo.learner"))).not.toBe(ACCOUNT);
+});
+
 test("Pronunciar never hangs: with the server down it starts with one of the app's own phrases", async ({ page }) => {
   await mockApi(page);
   await fakeSpeaker(page);

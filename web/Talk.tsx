@@ -21,6 +21,7 @@ import {
   type VoiceStatus,
   type WordScore,
 } from "./voice";
+import { Account } from "./account";
 import { learnerId } from "./learner";
 import { LOCAL_PHRASES, PRACTICE_INTROS } from "./lines";
 import { nextClockRuns, SILENCE_CLOSE_MS, turnPause, voiceGate } from "./turn";
@@ -1298,6 +1299,7 @@ export function Talk({ active = true }: { active?: boolean }) {
         ))}
       </div>
       <p className="settings-hint">{(PACES[pace] ?? PACES.calm).hint}</p>
+      <Account title="👤 Cuenta" />
       {/* This device's key to its own progress: shown so it can be quoted when asking for help. */}
       <button
         type="button"
@@ -1345,6 +1347,7 @@ export function Talk({ active = true }: { active?: boolean }) {
             📲 Instalar app
           </button>
         )}
+        <Account />
         {panel === "settings" && <div className="scrim" onClick={() => setPanel("none")} aria-hidden="true" />}
         {panel === "settings" && settingsSheet}
       </section>
