@@ -6,12 +6,14 @@
 
 <p align="center">
   <b>A free, voice-first English tutor for Spanish speakers, built with <a href="https://eve.dev">eve</a>.</b><br/>
+  <b>An installable web app (PWA): no app store, no download.</b><br/>
   Talk out loud, get gently corrected, see how clearly you said every word, and watch your real English level grow.
 </p>
 
 <p align="center">
   <a href="https://eve-english-tutor.vercel.app"><b>▶ Try it</b></a> ·
   <a href="#-100-free-no-card-no-subscription-no-time-limit">100% free</a> ·
+  <a href="#-its-a-pwa-install-it-from-the-browser">Install it (PWA)</a> ·
   <a href="#how-eve-powers-flamingo">How eve powers it</a> ·
   <a href="docs/RESEARCH.md">The research behind it</a> ·
   <a href="#browsers-and-devices">Browsers and devices</a> ·
@@ -58,6 +60,21 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
 `FLAMINGO_MODEL_PROVIDER` picks the brain (`gemini`, `ollama` or `gateway`); see
 [`.env.example`](.env.example). eve's default `web_search` tool is off: Google's search grounding
 isn't part of the Gemini free tier, and a tutor doesn't need the web.
+
+## 📱 It's a PWA: install it from the browser
+
+Flamingo is a **Progressive Web App**: a website that installs like an app. There is nothing to
+download from a store and nothing to update by hand.
+
+| Where | How to install |
+|---|---|
+| **Android** (Chrome) | Tap **📲 Instalar app** on the start screen, or the browser menu → *Install app* |
+| **iPhone / iPad** (Safari) | Share button → *Add to Home Screen* |
+| **Computer** (Chrome, Edge) | The install icon at the right of the address bar |
+
+Once installed it has its own icon, opens full screen like any app, starts without a connection,
+and keeps the practice phrases you've heard on the device. Every new version arrives by itself
+the next time you open it.
 
 ## What you get
 
@@ -146,6 +163,9 @@ flowchart LR
 
 ## How your English level is measured
 
+<details>
+<summary><b>Five signals from what you say, each mapped to a CEFR band (open for the details)</b></summary>
+
 The level (A1–C2) comes from **what you say in English**: your last 40 sentences, never from how
 many turns or XP you have (that's the separate practice level). Spanish sentences and
 pronunciation drills don't count. Five signals, each mapped to a CEFR band:
@@ -164,6 +184,8 @@ sentences, *media* under 25, and *alta* from 25. The dashboard shows each signal
 Code and tests: [`agent/lib/proficiency.ts`](agent/lib/proficiency.ts),
 [`tests/proficiency.test.ts`](tests/proficiency.test.ts).
 
+</details>
+
 ## The research behind it
 
 The design follows what studies of mobile language learning, speech-recognition feedback,
@@ -181,6 +203,9 @@ map, with 38 checked references and what the evidence does *not* support. In sho
 
 ## Browsers and devices
 
+<details>
+<summary><b>Chrome, Edge, Safari, Android, iPhone and iPad; Firefox without the mic (open for the table)</b></summary>
+
 Every change is tested in these browsers and screens before it ships (see [Tests](#tests-and-cicd)):
 
 | | Opens and works | Talks with its voice | Hears you |
@@ -191,13 +216,15 @@ Every change is tested in these browsers and screens before it ships (see [Tests
 | Safari on iPhone (15, SE) and iPad | ✅ | ✅ | ✅ (iOS 14.5+) |
 | Firefox (desktop) | ✅ | ✅ | ❌ Firefox has no speech recognition: the app says so and you can type in the chat |
 
-Phones and tablets are tested with Playwright's device emulation (screen size, touch, user agent)
-on the real engines: Chromium for Android, WebKit (Safari's engine) for iPhone and iPad.
-The voice is tested with a fake microphone that behaves like Android Chrome (words shown but
-never marked "final") and like desktop Chrome and Safari (marked final), so the "I didn't catch
-that" bug can't come back.
+Phones and tablets are tested with Playwright's device emulation on the real engines (Chromium for
+Android, WebKit for iPhone and iPad), with a fake microphone that behaves like each of them.
+
+</details>
 
 ## Run it locally
+
+<details>
+<summary><b>Node.js, a free Gemini key or Ollama, one command (open for the steps)</b></summary>
 
 Requirements: Node.js 26, Python 3.11+ for the voice server, and either a free
 [Gemini API key](https://aistudio.google.com/apikey) or [Ollama](https://ollama.com) with an
@@ -216,7 +243,12 @@ app at http://localhost:5173. Allow the microphone, then press the mic (or hold
 Just the app and the agent, without the local voice server: `npm run dev`. The voice then comes
 from Kokoro inside the agent, and your speech from the browser.
 
+</details>
+
 ## Deploy
+
+<details>
+<summary><b>One command with eve deploy, plus a private Blob store (open for the steps)</b></summary>
 
 ```powershell
 npx eve deploy --non-interactive --yes
@@ -232,7 +264,12 @@ On the Vercel project:
    ```
    Then deploy again.
 
+</details>
+
 ## Tests and CI/CD
+
+<details>
+<summary><b>Unit, browser, live and eval tests; deploys on every push to main (open for the details)</b></summary>
 
 ```powershell
 npm test                 # unit and regression tests (Vitest, no model needed, < 1 s)
@@ -242,18 +279,12 @@ npm run check            # typecheck + unit tests + production build
 npm run eval             # eve evals: real conversations against the model
 ```
 
-- **Unit tests** ([`tests/`](tests)): hidden-note parsing, practice scoring and the 70% pass rule,
-  echo detection, the ¿/¡ fixer, streaks, the English level estimator, durable progress with
-  concurrent writers, the speech transcript across recognizer restarts, the voice's WAV frames,
-  sentence splitting, model selection and the busy-model fallback chain.
-- **Browser tests** ([`e2e/`](e2e)): start screen, topics, sound settings, consistent buttons on
-  every screen, nothing overflowing on small phones, pronunciation practice with a fake mic,
-  the "no speech recognition" message, the dashboard and its level breakdown, auto refresh, and
-  the PWA manifest and icons. The server API is mocked, so they need no key.
-- **Live checks** ([`e2e/live.spec.ts`](e2e/live.spec.ts)): the deployed server's health, voice
-  status and progress, and a real Kokoro clip.
-- **Evals** ([`evals/`](evals)): replay each topic's opening and check Flamingo's replies (English
-  only, leads with a question, on topic, never echoes the app's notes).
+- **Unit tests** ([`tests/`](tests)): scoring, sound contrasts, spaced review, the level estimator,
+  storage per visitor, sign-in, the voice and its recordings.
+- **Browser tests** ([`e2e/`](e2e)): every screen in six device profiles, light and dark: nothing
+  hidden or overlapping, popups that move nothing, practice with a fake mic. The API is mocked.
+- **Live checks** ([`e2e/live.spec.ts`](e2e/live.spec.ts)): the deployed server, its voice and the app.
+- **Evals** ([`evals/`](evals)): real conversations with the model, checked every night.
 
 The pipeline ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
 
@@ -276,7 +307,12 @@ Repository secrets it uses (each step skips with a warning while its secret is m
 | `VERCEL_TOKEN` | Deploying from CI ([create one](https://vercel.com/account/tokens)). Optional variable `VERCEL_TEAM` if the project is in a team. |
 | `GOOGLE_GENERATIVE_AI_API_KEY` | The nightly evals |
 
+</details>
+
 ## Project layout
+
+<details>
+<summary><b>Where things live (open)</b></summary>
 
 ```
 agent/         the eve agent: instructions, hooks, tools, sandbox, subagents, skills, schedules, channels
@@ -290,11 +326,15 @@ scripts/       start scripts and the live test runner
 docs/          the research behind the design, plan and prompts
 ```
 
+</details>
+
 ## Privacy
 
-Every visitor has their own progress: the app gives each device a random id (no sign-in), and the
-server keeps one progress per id, so nobody sees or changes anyone else's. It lives only in your
-own storage: a private Blob store on your Vercel project, or a file on your computer. That includes what Flamingo learns about you (your job and interests), so
-it can make the chat about your world. Conversations go to the model provider you choose (Gemini,
-or Ollama on your machine). No analytics, no ads. For something current to talk about, the server
-reads Wikipedia's public most-read list of the day; nothing about you is sent.
+- **Every visitor has their own progress.** The app gives each device a random id (no sign-in),
+  and the server keeps one progress per id: nobody sees or changes anyone else's.
+- **It stays in your own storage**: a private Blob store on your Vercel project, or a file on
+  your computer. That includes what Flamingo learns about you (your job and interests).
+- **Conversations go to the model provider you choose** (Gemini, or Ollama on your machine).
+- **No analytics, no ads.** For something current to talk about, the server reads Wikipedia's
+  public most-read list of the day; nothing about you is sent.
+- Signing in with Google is optional: see the app's [privacy page](https://eve-english-tutor.vercel.app/privacy.html).
