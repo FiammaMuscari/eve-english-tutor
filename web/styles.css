@@ -528,7 +528,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .plan-activity { margin: 10px 0 0; font-size: 14px; line-height: 1.45; }
 
 /* Mistake types as bubbles sized by count */
-.bubbles { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px 8px; }
+.bubbles { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); gap: 14px 8px; }
 .bubble-cat { --size: 1; display: flex; flex-direction: column; align-items: center; gap: 6px; min-width: 0; }
 .bubble-cat > .bubble-dot {
   /* fixed slot so every row lines up; the circle inside scales with the count */
@@ -815,3 +815,22 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .stage { gap: var(--sp-3); }
 .stage.start { gap: var(--sp-3); }
 .dashboard { gap: var(--sp-3); }
+
+/* Progress: a card's art never spills over its edge, the day chips fit their two letters, and the
+   XP line breaks as a whole. */
+.card { overflow: hidden; }
+.wday { font-family: var(--font-display); font-size: clamp(11px, 1.7vh, 12.5px); letter-spacing: 0; }
+/* A long name ("Preposiciones") takes two lines instead of being cut with dots. */
+.bubble-cat small { white-space: normal; overflow: visible; text-overflow: clip; text-align: center; line-height: 1.2; overflow-wrap: anywhere; hyphens: auto; }
+
+/* Progress: buttons that make something new say so in words. */
+.make-btn {
+  flex: none; display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; align-self: center;
+  border: 1.5px solid var(--line); background: var(--panel); color: var(--accent); border-radius: 999px;
+  padding: 7px 12px; font-family: var(--font-display); font-size: clamp(12px, 1.8vh, 13px); font-weight: 800;
+}
+.make-btn .ico.tiny { width: 15px; height: 15px; vertical-align: -2px; }
+/* The challenge's text keeps the full width; its button sits on its own line, at the right. */
+.challenge-card { flex-wrap: wrap; }
+.challenge-card .challenge-body { flex: 1 1 calc(100% - 84px); }
+.challenge-card .make-btn { margin-left: auto; }

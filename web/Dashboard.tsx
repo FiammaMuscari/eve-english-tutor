@@ -51,7 +51,8 @@ const CATEGORY: Record<string, [string, string]> = {
   other: ["✨", "Otros"],
 };
 
-const WEEK = ["L", "M", "X", "J", "V", "S", "D"];
+// The same day names as the week's plan below (they used to be single letters here).
+const WEEK = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"];
 const DAY_ES: Record<string, string> = { mo: "Lu", tu: "Ma", we: "Mi", th: "Ju", fr: "Vi", sa: "Sá", su: "Do" };
 
 /** A picture for each day's focus, so the week reads at a glance. */
@@ -207,7 +208,9 @@ export function Dashboard({ active = true }: { active?: boolean }) {
           </span>
           <span className="hero-band">{data.english.cefr ? BAND_NAMES[data.english.cefr] : "Habla en inglés y te digo tu nivel"}</span>
           <span className="xp-small">
-            Práctica: nivel {data.level} · {data.xp} / {data.nextLevelXp} XP
+            Práctica: nivel {data.level}
+            <br />
+            {data.xp} / {data.nextLevelXp} XP
           </span>
         </div>
         <EnglishLevel e={data.english} />
@@ -238,6 +241,7 @@ export function Dashboard({ active = true }: { active?: boolean }) {
 
       {/* This week + last 4 weeks */}
       <article className="card">
+        <h3>🔥 Tu práctica</h3>
         <div className="week">
           {thisWeek().map((d, i) => (
             <span key={d} className={`wday ${practiced.has(d) ? "on" : ""} ${d === today ? "today" : ""}`}>
@@ -328,20 +332,30 @@ export function Dashboard({ active = true }: { active?: boolean }) {
               <p>{data.todaysChallenge.task}</p>
             </>
           ) : (
-            <p className="muted">{pending === "challenge" ? "Preparando tu reto…" : "Toca ↻"}</p>
+            <p className="muted">{pending === "challenge" ? "Preparando tu reto…" : "Un reto corto para hablar hoy."}</p>
           )}
         </div>
-        <button className="round-btn" disabled={pending !== null} onClick={() => void regenerate("challenge")} title="Nuevo reto">
-          {pending === "challenge" ? "…" : <RestartIcon className="ico tiny" />}
+        {/* A button that says what it does (it was a bare ↻). */}
+        <button className="make-btn" disabled={pending !== null} onClick={() => void regenerate("challenge")}>
+          {pending === "challenge" ? "Preparando…" : (
+            <>
+              <RestartIcon className="ico tiny" /> {data.todaysChallenge ? "Otro reto" : "Crear reto"}
+            </>
+          )}
         </button>
       </article>
 
       <article className="card">
-        <SlothArt className="card-art" />
+        {/* The sloth keeps an empty card company; with a plan, the days need the room. */}
+        {!data.currentPlan && <SlothArt className="card-art" />}
         <header>
           <h3>🗓️ Semana</h3>
-          <button className="round-btn" disabled={pending !== null} onClick={() => void regenerate("plan")} title="Nuevo plan">
-            {pending === "plan" ? "…" : <RestartIcon className="ico tiny" />}
+          <button className="make-btn" disabled={pending !== null} onClick={() => void regenerate("plan")}>
+            {pending === "plan" ? "Preparando…" : (
+              <>
+                <RestartIcon className="ico tiny" /> {data.currentPlan ? "Otro plan" : "Crear plan"}
+              </>
+            )}
           </button>
         </header>
         {data.currentPlan ? (
@@ -367,7 +381,7 @@ export function Dashboard({ active = true }: { active?: boolean }) {
             )}
           </>
         ) : (
-          <p className="muted">{pending === "plan" ? "Preparando tu semana…" : "Toca ↻"}</p>
+          <p className="muted">{pending === "plan" ? "Preparando tu semana…" : "Flamingo arma qué practicar cada día."}</p>
         )}
       </article>
 
@@ -395,8 +409,8 @@ export function Dashboard({ active = true }: { active?: boolean }) {
         <article className="card">
           <header>
             <h3>✏️ Lo último</h3>
-            <button className="ghost" onClick={() => setMore(!more)}>
-              {more ? "−" : "+"}
+            <button className="make-btn" onClick={() => setMore(!more)} aria-expanded={more}>
+              {more ? "Ver menos" : "Ver todo"}
             </button>
           </header>
           {[...data.recentMistakes]
