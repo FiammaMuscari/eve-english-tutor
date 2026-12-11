@@ -121,7 +121,7 @@ export async function startListening(
   };
   const inner = await (engine === "whisper"
     ? // Phones can't share the mic with the browser's recognizer: no live words there.
-      startRecorder(onInterim, (blob, o) => transcribe(blob, o.language), !isMobile)
+      startRecorder(onInterim, (blob, o) => transcribe(blob, o.language, o.target), !isMobile)
     : engine === "literal"
       ? startRecorder(
           onInterim,
@@ -287,12 +287,13 @@ async function toWav(blob: Blob): Promise<Blob | null> {
   }
 }
 
-async function transcribe(blob: Blob, language?: "en"): Promise<Heard | null> {
+async function transcribe(blob: Blob, language?: "en", target?: string): Promise<Heard | null> {
   const wav = await toWav(blob);
   const form = new FormData();
   if (wav) form.set("file", wav, "speech.wav");
   else form.set("file", blob, "speech.webm");
   if (language) form.set("language", language);
+  if (target) form.set("target", target); // the phrase being practiced: slang said right isn't heard as other words
   const res = await fetch("/eve/v1/flamingo/stt", { method: "POST", body: form, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(await res.text());
   const heard = (await res.json()) as Heard;

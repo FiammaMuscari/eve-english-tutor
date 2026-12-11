@@ -160,10 +160,40 @@ export function Dashboard({ active = true }: { active?: boolean }) {
     return () => clearInterval(t);
   }, [active]);
 
+  /**
+   * Asks Flamingo's planner for a new challenge or weekly plan, and waits for it: the button says
+   * "Preparando…" exactly until the new one is on screen (it used to say so for a fixed 45 s,
+   * long after the result had arrived, and looked broken). Says so if it couldn't be made.
+   */
+  const [failed, setFailed] = useState<string | null>(null);
   async function regenerate(kind: "plan" | "challenge") {
+    if (pending) return;
     setPending(kind);
-    await fetch(`/eve/v1/flamingo/plan/${kind}`, { method: "POST" });
-    setTimeout(() => setPending(null), 45_000); // the planner subagent works in the background
+    setFailed(null);
+    const part = (p: Progress | null) => JSON.stringify((kind === "challenge" ? p?.todaysChallenge : p?.currentPlan) ?? null);
+    const before = part(data);
+    try {
+      const res = await fetch(`/eve/v1/flamingo/plan/${kind}`, { method: "POST" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      for (let i = 0; i < 24; i++) {
+        await new Promise((r) => setTimeout(r, 2500)); // the planner works in the background: up to a minute
+        const text = await fetch("/eve/v1/flamingo/progress")
+          .then((r) => (r.ok ? r.text() : null))
+          .catch(() => null);
+        if (!text) continue;
+        const next = JSON.parse(text) as Progress;
+        if (part(next) !== before) {
+          setData(next);
+          localStorage.setItem(CACHE_KEY, text);
+          setPending(null);
+          return;
+        }
+      }
+      throw new Error("timeout");
+    } catch {
+      setFailed(kind);
+      setPending(null);
+    }
   }
 
   // No challenge for today or no weekly plan yet (a new learner, or the morning schedule didn't
@@ -334,6 +364,7 @@ export function Dashboard({ active = true }: { active?: boolean }) {
           ) : (
             <p className="muted">{pending === "challenge" ? "Preparando tu reto…" : "Un reto corto para hablar hoy."}</p>
           )}
+          {failed === "challenge" && <p className="make-failed">No se pudo crear ahora. Toca de nuevo en un momento.</p>}
         </div>
         {/* A button that says what it does (it was a bare ↻). */}
         <button className="make-btn" disabled={pending !== null} onClick={() => void regenerate("challenge")}>

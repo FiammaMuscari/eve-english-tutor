@@ -28,7 +28,23 @@ export function cleanTranscript(raw: string) {
   return text.slice(0, 300);
 }
 
-export async function transcribeRecording(audio: Uint8Array, mediaType: string, signal?: AbortSignal): Promise<string> {
+/**
+ * The phrase they're trying to say, as a hint. Without it the model, like any recognizer, turns
+ * slang and reductions said correctly into other words ("dunno" → "do not", "spill the tea" →
+ * "still the key"): the learner is told they were wrong when they weren't.
+ */
+export function hint(target?: string) {
+  const phrase = (target ?? "").replace(/[\r\n"«»]/g, " ").trim().slice(0, 200);
+  if (!phrase) return "Transcribe this recording.";
+  return (
+    `The learner is trying to say: «${phrase}». Use the phrase only to recognize its words through a foreign accent: ` +
+    "when what you hear matches a word of the phrase, write that word as the phrase spells it (slang and reductions like dunno or gonna included). " +
+    "Write a different word only when it clearly sounded like a different word, and leave out the words they did not say. " +
+    "Never fill in the phrase for them. Transcribe this recording."
+  );
+}
+
+export async function transcribeRecording(audio: Uint8Array, mediaType: string, target?: string, signal?: AbortSignal): Promise<string> {
   const { generateText } = await import("ai");
   const { text } = await generateText({
     model: flamingoModel().model,
@@ -39,7 +55,7 @@ export async function transcribeRecording(audio: Uint8Array, mediaType: string, 
       {
         role: "user",
         content: [
-          { type: "text", text: "Transcribe this recording." },
+          { type: "text", text: hint(target) },
           { type: "file", data: audio, mediaType },
         ],
       },

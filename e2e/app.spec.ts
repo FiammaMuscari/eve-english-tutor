@@ -546,6 +546,33 @@ test.describe("progress", () => {
     await expect(page.getByText("3 ya aprendidas")).toBeVisible();
   });
 
+  test("\"Otro reto\" waits for the new challenge and shows it; a failure says so", async ({ page }) => {
+    const challenge = (title: string) => ({ date: "2026-12-11", title, task: "Say three sentences.", focus: "speaking", completed: false });
+    let current = challenge("Order like a local");
+    let asked = 0;
+    await mockApi(page, MEASURED);
+    await page.route("**/eve/v1/flamingo/progress", (route) =>
+      route.fulfill({ json: { ...MEASURED, currentPlan: { createdAt: "", weekOf: "", goals: [], notes: "", days: [] }, todaysChallenge: current } }),
+    );
+    await page.route("**/eve/v1/flamingo/plan/challenge", (route) => {
+      asked++;
+      if (asked === 1) {
+        setTimeout(() => (current = challenge("My weekend, in the past")), 1500); // the planner finishes a bit later
+        return route.fulfill({ status: 202, json: {} });
+      }
+      return route.fulfill({ status: 503, body: "busy" });
+    });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Mi progreso" }).click();
+    await expect(page.getByText("Order like a local")).toBeVisible();
+    await page.getByRole("button", { name: "Otro reto" }).click();
+    await expect(page.getByRole("button", { name: "Preparando…" }).first()).toBeVisible();
+    await expect(page.getByText("My weekend, in the past")).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "Otro reto" })).toBeEnabled(); // ready again the moment it arrives
+    await page.getByRole("button", { name: "Otro reto" }).click();
+    await expect(page.getByText(/No se pudo crear ahora/)).toBeVisible();
+  });
+
   test("invites a new learner to say what they do", async ({ page }) => {
     await mockApi(page, NEW_LEARNER);
     await page.goto("/");

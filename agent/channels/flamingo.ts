@@ -101,9 +101,13 @@ export default defineChannel({
     // Asks the planner (through Flamingo) for a new weekly plan or today's challenge.
     POST("/eve/v1/flamingo/plan/:kind", async (request, { from, params }) => {
       const who = learnerOf(request);
+      // "Otro reto": a new one must not be the same challenge again.
+      const current = params.kind === "challenge" ? progressSummary(await readData(who)).todaysChallenge?.title : undefined;
       const prompt =
         params.kind === "challenge"
-          ? "Ask the planner subagent to create today's speaking challenge. Then end."
+          ? `Ask the planner subagent to create today's speaking challenge${
+              current ? `, on a different subject from the current one ("${current.slice(0, 80)}")` : ""
+            }. Then end.`
           : "Ask the planner subagent to review the learner's progress and create a new weekly study plan. Then end.";
       // The planner's session belongs to this visitor: its tools save the plan in their progress.
       const delivery = await from(`dashboard-${params.kind}-${today()}-${Date.now()}`).send(prompt, {
@@ -260,7 +264,12 @@ export default defineChannel({
         const file = form.get("file") as Blob | null;
         if (!file || file.size < 500 || file.size > 4_000_000) return Response.json({ text: "" });
         try {
-          const text = await transcribeRecording(new Uint8Array(await file.arrayBuffer()), file.type || "audio/wav");
+          const target = form.get("target");
+          const text = await transcribeRecording(
+            new Uint8Array(await file.arrayBuffer()),
+            file.type || "audio/wav",
+            typeof target === "string" ? target : undefined,
+          );
           return Response.json({ text, language: "en", translation: null, unclear: [], words: [] });
         } catch {
           return new Response("No pude escuchar la grabación. Inténtalo de nuevo.", { status: 503 });
