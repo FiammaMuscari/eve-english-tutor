@@ -150,10 +150,12 @@ for (const scheme of ["light", "dark"] as const)
     expect(phrase.y + phrase.height, "the phrase ends above Flamingo").toBeLessThanOrEqual(orb.y + 12);
     expect(orb.y + orb.height, "Flamingo ends above your line").toBeLessThanOrEqual(line.y + 12);
     expect(line.y + line.height, "your line ends above the dock").toBeLessThanOrEqual(dock.y + 4);
-    // An error is a toast: on screen, never under the dock.
+    // An error is a toast: on screen, never under the dock, never over the topic badge.
     const toast = page.locator(".toasts > *").first();
     if (await toast.count()) {
       const box = await inside(toast, "the toast");
+      const badge = (await page.locator(".topic-badge").boundingBox())!;
+      expect(box.y, "the toast sits below the topic badge").toBeGreaterThanOrEqual(badge.y + badge.height);
       expect(box.y + box.height).toBeLessThanOrEqual(dock.y);
       if (scheme === "dark") {
         // Dark mode: a dark box with light text, not the light-mode pink one.

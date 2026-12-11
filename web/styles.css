@@ -746,7 +746,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
    line you're reading and its "De nuevo" button. */
 .stage > .toasts {
   position: fixed; left: 0; right: 0; margin: 0 auto; z-index: 22; pointer-events: none;
-  top: calc(62px + env(safe-area-inset-top)); width: min(460px, calc(100% - 32px));
+  /* Below the topic badge (the way to change topic): a notice must never cover it. */
+  top: calc(104px + env(safe-area-inset-top)); width: min(460px, calc(100% - 32px));
   display: flex; flex-direction: column; align-items: center; gap: 6px;
 }
 .toasts > * { pointer-events: auto; box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.45); animation: fadein 0.2s ease; }

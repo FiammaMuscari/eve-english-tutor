@@ -542,6 +542,13 @@ export function Talk({ active = true }: { active?: boolean }) {
     const t = setTimeout(() => setNote(null), 4000);
     return () => clearTimeout(t);
   }, [note]);
+  // An error goes away by itself after a while too (tap it to close it sooner): it floats over the
+  // screen and must not stay in the way.
+  useEffect(() => {
+    if (!error) return;
+    const t = setTimeout(() => setError(null), 8000);
+    return () => clearTimeout(t);
+  }, [error]);
   const [draft, setDraft] = useState("");
   const listener = useRef<Listener | null>(null);
   /** The latest live transcript and when it changed: hands-free ends a turn on it when there's no mic meter (phones). */
