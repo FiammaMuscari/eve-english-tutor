@@ -14,6 +14,10 @@ import { isIOS, isMobile } from "./device";
 import { audioContext, meterAudio, meterMic, meterStream, stopMeter } from "./meter";
 import { getSound, type Sound } from "./sound";
 import { transcribeLiteral } from "./literal";
+import { cleanForSpeech } from "./lines";
+import recorded from "./voice-clips.json";
+
+export { cleanForSpeech };
 
 export type VoiceStatus = { stt: boolean; tts: boolean; ttsEngine?: "local" | "server" };
 /** "literal": wav2vec2 on this device, practice only (literal.ts). */
@@ -413,26 +417,20 @@ export function stopSpeaking() {
   }
 }
 
-export function cleanForSpeech(text: string) {
-  return text
-    .replace(/[*_`#>"]/g, "")
-    .replace(/\p{Extended_Pictographic}️?/gu, "")
-    .trim();
-}
-
 /**
  * Speaks a reply. Resolves when it finishes. `metered` says whether the orb can follow the
  * real audio (Kokoro) or should use a synthetic pulse (browser voice).
  */
-export async function speak(text: string, useServer: boolean, onStart?: (metered: boolean) => void) {
+export async function speak(text: string | string[], useServer: boolean, onStart?: (metered: boolean) => void) {
   stopSpeaking();
-  const clean = cleanForSpeech(text);
-  if (!clean || micOpen) return;
+  // Several lines: each is said whole, one after the other (a recorded line must match exactly).
+  const lines = (Array.isArray(text) ? text : [text]).map(cleanForSpeech).filter(Boolean);
+  if (!lines.length || micOpen) return;
   const gen = speechGen;
   micGen++;
   speakingNow = true;
   try {
-    await speakNow(clean, useServer, gen, onStart);
+    await speakNow(lines, useServer, gen, onStart);
   } finally {
     if (gen === speechGen) {
       speakingNow = false;
@@ -673,6 +671,47 @@ function remember(key: string, blob: Blob) {
   if (clips.size > CLIP_LIMIT) clips.delete(clips.keys().next().value!);
 }
 
+/**
+ * Lines recorded ahead of time with Kokoro (scripts/make-voice.mjs → public/voice): the practice
+ * phrases and the lines that open a practice. They exist for the default voice at normal speed;
+ * with another voice or speed the server makes the line, as always.
+ */
+function recordedUrl(text: string, sound: Sound) {
+  if (sound.voice !== recorded.voice || sound.speed !== recorded.speed) return null;
+  const file = (recorded.clips as Record<string, string>)[text];
+  return file ? `/voice/${file}` : null;
+}
+
+const fetching = new Map<string, Promise<Blob | null>>();
+function recordedClip(text: string, sound: Sound, signal?: AbortSignal): Promise<Blob | null> {
+  const url = recordedUrl(text, sound);
+  if (!url) return Promise.resolve(null);
+  const key = clipKey(text, sound);
+  let job = fetching.get(key);
+  if (!job) {
+    job = within(fetch(url), 5000, () => {})
+      .then(async (res) => {
+        if (!res.ok) return null;
+        const blob = await res.blob();
+        remember(key, blob);
+        return blob;
+      })
+      .catch(() => null) // not there (an old page, no signal): the server makes it instead
+      .finally(() => fetching.delete(key));
+    fetching.set(key, job);
+  }
+  if (!signal) return job;
+  // A stop doesn't cancel the download (the next play wants it): it just stops waiting for it.
+  return Promise.race([job, new Promise<null>((r) => signal.addEventListener("abort", () => r(null), { once: true }))]);
+}
+
+/** Gets recorded lines ready before they're needed, so they play the instant they're asked for. */
+export function preloadClips(lines: string[]) {
+  const sound = getSound();
+  if (sound.quality !== "natural") return;
+  for (const line of lines.map(cleanForSpeech)) if (line && !clips.has(clipKey(line, sound))) void recordedClip(line, sound);
+}
+
 /** Waits for a promise, but not forever: a slow or cold server must never freeze the chat. */
 function within<T>(promise: Promise<T>, ms: number, onTimeout: () => void): Promise<T> {
   let timer = 0;
@@ -694,7 +733,13 @@ function within<T>(promise: Promise<T>, ms: number, onTimeout: () => void): Prom
  */
 async function* serverClips(parts: string[], sound: Sound, signal: AbortSignal, waitMs = 12_000) {
   let i = 0;
-  while (i < parts.length && clips.has(clipKey(parts[i]!, sound))) yield clips.get(clipKey(parts[i++]!, sound))!;
+  // Clips already here, and lines recorded ahead of time (a small file from the CDN: no waiting
+  // for the server to make them).
+  for (; i < parts.length; i++) {
+    const clip = clips.get(clipKey(parts[i]!, sound)) ?? (await recordedClip(parts[i]!, sound, signal));
+    if (!clip) break;
+    yield clip;
+  }
   if (i === parts.length) return;
   const rest = parts.slice(i);
   const abort = new AbortController();
@@ -743,14 +788,16 @@ export function warmUpVoice() {
   if (getSound().quality === "natural") void fetch("/eve/v1/flamingo/tts-warm").catch(() => {});
 }
 
-async function speakNow(clean: string, useServer: boolean, gen: number, onStart?: (metered: boolean) => void) {
+async function speakNow(lines: string[], useServer: boolean, gen: number, onStart?: (metered: boolean) => void) {
   const stopped = () => gen !== speechGen || micOpen; // stopped (or the mic opened) meanwhile
   const sound: Sound = getSound();
+  let clean = lines.join(" ");
 
   // 1. Kokoro on the server, clip by clip: the next clip is made while the current one plays.
   let spoken = 0;
   if (useServer && sound.quality === "natural") {
-    const parts = sentences(clean);
+    // A recorded line (or one already heard) plays whole; anything else is made clip by clip.
+    const parts = lines.flatMap((line) => (recordedUrl(line, sound) || clips.has(clipKey(line, sound)) ? [line] : sentences(line)));
     const halt = new AbortController();
     // Two tries (see speakParts): Kokoro stays the voice unless the server is really gone.
     for (let attempt = 0; attempt < 2; attempt++)

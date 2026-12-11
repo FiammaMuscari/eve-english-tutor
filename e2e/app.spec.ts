@@ -128,18 +128,25 @@ test("Pronunciar: Flamingo speaks first (a short line, then the phrase), then th
   await mockApi(page);
   await fakeSpeaker(page);
   await fakeMic(page, "Good morning");
-  const asked: string[][] = [];
+  const made: string[][] = [];
+  const recorded: string[] = [];
   page.on("request", (r) => {
-    if (r.url().endsWith("/eve/v1/flamingo/tts-stream")) asked.push((r.postDataJSON() as { parts: string[] }).parts);
+    if (r.url().endsWith("/eve/v1/flamingo/tts-stream")) made.push((r.postDataJSON() as { parts: string[] }).parts);
+    if (/\/voice\/[0-9a-f]+\.wav$/.test(r.url())) recorded.push(r.url());
   });
   await page.goto("/");
   await page.getByText("Pronunciar", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  // The tap is answered at once: a sign that the voice is coming, then the voice.
   await expect.poll(() => plays(page)).toBeGreaterThan(0);
-  expect(asked[0]!.join(" ")).toMatch(/^(Repeat after me|Listen and repeat|Say it with me|Your turn after me)\. Good morning$/);
+  // The opening line is a recording (no waiting for the server to make it); only a phrase that
+  // isn't in the phrase bank (the test's "Good morning") is made on the spot.
+  expect(recorded.length).toBeGreaterThan(0);
+  expect(made).toEqual([["Good morning"]]);
   // The mic opens only after Flamingo has finished both clips.
   await expect(page.locator("button.mic.on")).toBeVisible({ timeout: 10_000 });
   expect(await plays(page)).toBeGreaterThanOrEqual(2);
+  await expect(page.locator(".orb-wait")).toHaveCount(0);
 });
 
 test("Pronunciar never hangs: with the server down it starts with one of the app's own phrases", async ({ page }) => {
@@ -154,6 +161,8 @@ test("Pronunciar never hangs: with the server down it starts with one of the app
   // A phrase is on screen right away, and the practice goes on: the mic is there to tap.
   await expect(page.locator(".phrase")).toBeVisible({ timeout: 6000 });
   await expect(page.locator(".phrase")).not.toHaveText("");
+  // And Flamingo says it, in its own voice: the app's own phrases are recorded.
+  await expect.poll(() => plays(page), { timeout: 10_000 }).toBeGreaterThanOrEqual(2);
   await expect(page.getByText(/Toca el micrófono y dila/)).toBeVisible({ timeout: 15_000 });
 });
 

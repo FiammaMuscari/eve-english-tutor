@@ -15,11 +15,13 @@ import {
   type Heard,
   type Listener,
   speakLive,
+  preloadClips,
   unlockVoice,
   MicYielded,
   type VoiceStatus,
   type WordScore,
 } from "./voice";
+import { LOCAL_PHRASES, PRACTICE_INTROS } from "./lines";
 import { nextClockRuns, SILENCE_CLOSE_MS, turnPause, voiceGate } from "./turn";
 import { compare, grade, isEcho, norm, PASS, phraseWords, type Attempt } from "./practice";
 import { setSound, SPEEDS, useSound, VOICES } from "./sound";
@@ -48,25 +50,6 @@ const TOPICS = [
   { id: "pronunciation", emoji: "🎯", label: "Pronunciar", tint: "t-gold" },
   { id: "small-talk", emoji: "☕", label: "Charla", tint: "t-chat" },
   { id: "work", emoji: "💼", label: "Trabajo", tint: "t-lilac" },
-];
-
-/** Pronunciar: Flamingo speaks first. One short line, then the phrase. */
-const PRACTICE_INTROS = ["Repeat after me.", "Listen and repeat.", "Say it with me.", "Your turn after me."];
-/**
- * Phrases the app carries itself, for when the server doesn't answer in time (asleep, a new
- * version going live, no signal): practice starts anyway, it never hangs on an empty screen.
- */
-const LOCAL_PHRASES = [
-  "Can I have a glass of water, please?",
-  "I usually walk to work.",
-  "We watched a movie last night.",
-  "Thanks so much, that's really kind.",
-  "What do you want to do this weekend?",
-  "I've been working on it all week.",
-  "It's not that big of a deal, honestly.",
-  "She lives in a very big house.",
-  "The ship is full of sheep.",
-  "My best vest is very big.",
 ];
 
 /** In a chat Flamingo may end with `Say: "…"`: a phrase to repeat, shown as a card and scored. */
@@ -417,11 +400,14 @@ function Orb({
   onClick,
   label,
   hint = false,
+  waiting = false,
 }: {
   mode: Mode;
   synthetic: boolean;
   onClick: () => void;
   label: string;
+  /** Flamingo is about to speak (its voice is on the way): a small "loading" sign on the orb. */
+  waiting?: boolean;
   /** After a while with no touch, a faint hand taps Flamingo to show where to tap. */
   hint?: boolean;
 }) {
@@ -480,7 +466,19 @@ function Orb({
     return () => clearTimeout(timer);
   }, []);
   return (
-    <button ref={ref} className={`orb ${mode} ${synthetic ? "synthetic" : ""}`} onClick={onClick} aria-label={label}>
+    <button
+      ref={ref}
+      className={`orb ${mode} ${synthetic ? "synthetic" : ""} ${waiting ? "voice-wait" : ""}`}
+      onClick={onClick}
+      aria-label={label}
+      aria-busy={waiting || undefined}
+    >
+      {waiting && (
+        <span className="orb-wait" aria-hidden="true">
+          <SpeakerIcon />
+          <span className="dots"><i /><i /><i /></span>
+        </span>
+      )}
       <span className="ring r3" />
       <span className="ring r2" />
       <span className="ring r1" />
@@ -656,7 +654,16 @@ export function Talk({ active = true }: { active?: boolean }) {
     if (showTr && lastFlamingo && agent.status === "idle") void translate(lastFlamingo.text);
   }, [lastFlamingo?.text, agent.status, showTr]);
 
-  async function say(text: string) {
+  /** True from the moment Flamingo is about to speak until its voice starts: the screen shows it. */
+  const [voiceWait, setVoiceWait] = useState(false);
+  // The sign never outlives its reason: the mic opening ends it, and so does a long wait.
+  useEffect(() => {
+    if (!voiceWait) return;
+    if (listening) return setVoiceWait(false);
+    const limit = window.setTimeout(() => setVoiceWait(false), 15_000);
+    return () => clearTimeout(limit);
+  }, [voiceWait, listening]);
+  async function say(text: string | string[]) {
     if (!voiceOn) return;
     // Never talk over an open mic: it would record Flamingo's own voice.
     if (listeningRef.current || starting.current) {
@@ -665,11 +672,43 @@ export function Talk({ active = true }: { active?: boolean }) {
       setListening(false);
       setLive("");
     }
-    await speak(text, voice.tts, (metered) => setSpeaking(metered ? "metered" : "synthetic"));
-    setSpeaking(false);
+    setVoiceWait(true);
+    try {
+      await speak(text, voice.tts, (metered) => {
+        setVoiceWait(false);
+        setSpeaking(metered ? "metered" : "synthetic");
+      });
+    } finally {
+      setVoiceWait(false);
+      setSpeaking(false);
+    }
   }
 
+  /**
+   * The next practice phrase is asked for ahead of time (and its recording fetched), so tapping
+   * Flamingo or "Siguiente" shows and says it at once instead of waiting for the server.
+   */
+  const phraseAhead = useRef<Promise<{ text: string; meaning?: string }> | null>(null);
+  function phraseSoon() {
+    phraseAhead.current ??= fetchPhrase();
+  }
+  useEffect(() => {
+    if (topic !== "pronunciation") return;
+    phraseSoon();
+    preloadClips(PRACTICE_INTROS);
+  }, [topic]);
+
   async function nextPhrase() {
+    const r = await (phraseAhead.current ?? fetchPhrase());
+    phraseAhead.current = null;
+    recentPhrases.current.push(r.text);
+    setDrill({ phrase: r.text, meaning: r.meaning, tries: 0 });
+    setFeedback(null);
+    phraseSoon(); // the one after this, while you practice
+    return r.text;
+  }
+
+  async function fetchPhrase(): Promise<{ text: string; meaning?: string }> {
     let r: { text: string; meaning?: string };
     const wait = new AbortController();
     const limit = window.setTimeout(() => wait.abort(), 3000);
@@ -677,7 +716,8 @@ export function Talk({ active = true }: { active?: boolean }) {
       const res = await fetch("/eve/v1/flamingo/phrase", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ recent: recentPhrases.current.slice(-25) }),
+        // The phrase on screen isn't in the list yet when the next one is asked for ahead of time.
+        body: JSON.stringify({ recent: [...recentPhrases.current, drillRef.current?.phrase ?? ""].filter(Boolean).slice(-25) }),
         signal: wait.signal,
       });
       if (!res.ok) throw new Error(`phrase ${res.status}`);
@@ -691,10 +731,8 @@ export function Talk({ active = true }: { active?: boolean }) {
     } finally {
       clearTimeout(limit);
     }
-    recentPhrases.current.push(r.text);
-    setDrill({ phrase: r.text, meaning: r.meaning, tries: 0 });
-    setFeedback(null);
-    return r.text;
+    preloadClips([r.text]);
+    return r;
   }
 
   /**
@@ -712,7 +750,13 @@ export function Talk({ active = true }: { active?: boolean }) {
     let end = 0;
     for (const m of text.matchAll(/[.!?…]+["”')\]]*\s/g)) end = m.index + m[0].length;
     if (end <= l.said) return;
-    l.speaker ??= speakLive(voice.tts, (metered) => setSpeaking(metered ? "metered" : "synthetic"));
+    if (!l.speaker) {
+      setVoiceWait(true);
+      l.speaker = speakLive(voice.tts, (metered) => {
+        setVoiceWait(false);
+        setSpeaking(metered ? "metered" : "synthetic");
+      });
+    }
     l.speaker.push(text.slice(l.said, end));
     l.said = end;
   }, [lastFlamingo?.text, busy]);
@@ -730,6 +774,7 @@ export function Talk({ active = true }: { active?: boolean }) {
         if (l?.speaker && l.id === lastFlamingo.id) {
           l.speaker.push(spokenForm(lastFlamingo.text).slice(l.said));
           await l.speaker.end();
+          setVoiceWait(false);
           setSpeaking(false);
         } else await say(lastFlamingo.text);
         await autoListen(myRound);
@@ -792,12 +837,14 @@ export function Talk({ active = true }: { active?: boolean }) {
     setFeedback(null);
     // Pronunciation practice: Flamingo speaks first (one short line, then the phrase, in one go),
     // and only then the mic opens.
-    if (chosen === "pronunciation")
+    if (chosen === "pronunciation") {
+      setVoiceWait(voiceOn); // shown at once: the tap was heard, Flamingo is about to speak
       void nextPhrase().then(async (p) => {
         if (myRound !== round.current) return;
-        await say(`${PRACTICE_INTROS[Math.floor(Math.random() * PRACTICE_INTROS.length)]} ${p}`);
+        await say([PRACTICE_INTROS[Math.floor(Math.random() * PRACTICE_INTROS.length)]!, p]);
         await autoListen(myRound);
       });
+    }
     else void send(chosen ? `[start: ${chosen}]` : "[start]");
   }
 
@@ -838,6 +885,7 @@ export function Talk({ active = true }: { active?: boolean }) {
     reviewDone.current?.();
     stopSpeaking();
     setSpeaking(false);
+    setVoiceWait(false);
     setPanel("none");
     setDrill(null);
     setFeedback(null);
@@ -1322,7 +1370,7 @@ export function Talk({ active = true }: { active?: boolean }) {
             </span>
           )}
           <span className="coach-note">
-            {mode === "thinking" ? <span className="dots"><i /><i /><i /></span> : feedback ?? ""}
+            {mode === "thinking" || voiceWait ? <span className="dots"><i /><i /><i /></span> : feedback ?? ""}
           </span>
           {toReview && (
             <div className="review fade">
@@ -1376,6 +1424,7 @@ export function Talk({ active = true }: { active?: boolean }) {
       <Orb
         mode={mode}
         synthetic={speaking === "synthetic"}
+        waiting={voiceWait && (mode === "idle" || mode === "thinking")}
         onClick={() => void replay()}
         label={mode === "speaking" ? "Callar a Flamingo" : "Escuchar a Flamingo de nuevo"}
       />
