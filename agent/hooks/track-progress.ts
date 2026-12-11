@@ -2,7 +2,7 @@ import { defineHook } from "eve/hooks";
 import { deliveries, parts } from "eve/events";
 import { analyzeTurn } from "../lib/analyze";
 import { isNext, isStart, parseClarity, parseUnclear, stripNotes } from "../lib/markers";
-import { learnerOf, cleanVocab, learnAbout, markPracticed, newId, recordSpeech, recordVocabUse, updateData } from "../lib/store";
+import { learnerOf, learningOf, cleanVocab, learnAbout, markPracticed, newId, recordSpeech, recordVocabUse, updateData } from "../lib/store";
 import type { SpeechSample } from "../lib/proficiency";
 
 /**
@@ -59,6 +59,9 @@ export default defineHook({
         recordSpeech(data, clarity, unclear.map((u) => u.word), at, said);
         if (english) recordVocabUse(data, learner, at);
       }, who);
+      // Learning Spanish: the turn counts (practice, XP), but the analysis below is made for English
+      // (mistakes, level, sounds): it would grade their Spanish as bad English.
+      if (learningOf(ctx) === "es") return;
       // Pronunciation attempts repeat a given phrase, and tiny replies ("yes", "okay") have no
       // grammar to check: skip the model call so the local model stays free for the next reply.
       if (!learner || /target "/.test(raw) || learner.split(/\s+/).length < 3) return;

@@ -6,6 +6,7 @@ import {
   GUEST,
   learnerKey,
   learnerOf,
+  learningOf,
   markPracticed,
   progressSummary,
   readData,
@@ -45,9 +46,13 @@ function voiceOptions(body: { voice?: unknown; speed?: unknown }) {
   };
 }
 
+/** The language Flamingo speaks to this caller: Spanish to those learning it, English otherwise. */
+const speaks = (request: Request) => (learningOf(request) === "es" ? ("es" as const) : ("en" as const));
+
 /** One clip as WAV: the voice server on this PC when it runs (GPU, fastest), else Kokoro here. */
-async function speechClip(text: string, voice: string, speed: number): Promise<ArrayBuffer> {
-  if (await localVoiceServer()) {
+async function speechClip(text: string, voice: string, speed: number, lang: "en" | "es" = "en"): Promise<ArrayBuffer> {
+  // Spanish (for learners of Spanish) is always made here: see synthesizeWav.
+  if (lang === "en" && (await localVoiceServer())) {
     const res = await fetch(`${kokoroUrl()}/v1/audio/speech`, {
       method: "POST",
       headers: { "content-type": "application/json" },
@@ -55,7 +60,7 @@ async function speechClip(text: string, voice: string, speed: number): Promise<A
     }).catch(() => null);
     if (res?.ok) return res.arrayBuffer();
   }
-  return synthesizeWav(text, voice, speed);
+  return synthesizeWav(text, voice, speed, lang);
 }
 
 /** Whether the voice server on this PC is up (checked at most every 30 s; never on Vercel). */
@@ -93,7 +98,8 @@ export default defineChannel({
       const body = (await request.json().catch(() => ({}))) as { credential?: unknown };
       const user = await verifyGoogle(body.credential, googleClientId());
       if (!user) return Response.json({ error: "No pude comprobar tu cuenta de Google." }, { status: 401 });
-      const learner = await learnerOfAccount(user, learnerOf(request));
+      // The account points at the device's base id: the app adds "_es" itself for the Spanish side.
+      const learner = await learnerOfAccount(user, learnerOf(request).replace(/_es$/, ""));
       await rememberName(learner, user.name).catch(() => {});
       return Response.json({ learner, name: user.name });
     }),
@@ -126,8 +132,11 @@ export default defineChannel({
       try {
         const { text: translation, finishReason } = await generateText({
           model: flamingoModel().model,
-          system:
-            "Translate the English text into natural, neutral Latin American Spanish: use 'tú', no regional " +
+          system: learningOf(request) === "es"
+            ? // Learning Spanish: the arrow under a line shows it in English.
+              "Translate the Spanish text into natural, everyday English. Translate expressions by meaning, never " +
+              "word by word. Reply with the translation only, no quotes, no notes.\n/no_think"
+            : "Translate the English text into natural, neutral Latin American Spanish: use 'tú', no regional " +
             "slang or expressions (no 'che', no voseo). Use correct Spanish punctuation: open every question " +
             "with ¿ and every exclamation with ¡. Translate expressions and slang by meaning, never word by " +
             "word ('No way!' → '¡No puede ser!', 'Quick question:' → 'Una pregunta rápida:'). " +
@@ -139,7 +148,7 @@ export default defineChannel({
         });
         const clean = translation.replace(/<think>[\s\S]*?<\/think>/g, "").trim();
         if (finishReason === "length" || !clean) return Response.json({ translation: "" }, { status: 502 });
-        return Response.json({ translation: spanishMarks(clean) });
+        return Response.json({ translation: learningOf(request) === "es" ? clean : spanishMarks(clean) });
       } catch {
         return Response.json({ translation: "" }, { status: 504 }); // timed out: the app offers a retry
       }
@@ -334,7 +343,7 @@ export default defineChannel({
           for (const text of parts) {
             if (cancelled) return;
             try {
-              const wav = new Uint8Array(await speechClip(text, voice, speed));
+              const wav = new Uint8Array(await speechClip(text, voice, speed, speaks(request)));
               const head = new Uint8Array(4);
               new DataView(head.buffer).setUint32(0, wav.byteLength);
               controller.enqueue(head);
@@ -361,7 +370,7 @@ export default defineChannel({
       if (!text) return new Response("No text", { status: 400 });
       const { voice, speed } = voiceOptions(body);
       try {
-        const wav = await speechClip(text, voice, speed);
+        const wav = await speechClip(text, voice, speed, speaks(request));
         return new Response(wav, { headers: { "content-type": "audio/wav", "cache-control": "no-store" } });
       } catch (err) {
         console.error("[flamingo] Kokoro failed", err);

@@ -17,7 +17,7 @@ racha y el plan de la semana que arma el propio agente.
 
 1. **Gratis**: todo corre en planes gratuitos o en tu propia computadora (ver el README).
 2. **eve es el protagonista**: instrucciones dinámicas, hooks, skills, subagentes, tools,
-   schedules, canales y autenticación. La voz es solo "la boca y los oídos".
+   canales y autenticación. La voz es solo "la boca y los oídos".
 3. **Primero el agente, después la voz**: si el agente funciona bien por texto, la voz suma.
 4. **Pensado para el celular**: nada se mueve bajo tus ojos, nada queda oculto, todo responde
    al toque.
@@ -36,7 +36,6 @@ racha y el plan de la semana que arma el propio agente.
  │ skills/                escenas: charla, trabajo, viajes, comida…      │
  │ subagents/             planner, pronunciation, corrector              │
  │ tools/                 resúmenes, retos, plan semanal, progreso       │
- │ schedules/             reto diario y plan semanal                     │
  │ channels/eve.ts        cada visitante es quien llama a su sesión      │
  │ channels/flamingo.ts   progreso, frases, voz Kokoro, inicio de sesión │
  └───────────────────────────────────────────────────────────────────────┘
@@ -53,19 +52,19 @@ racha y el plan de la semana que arma el propio agente.
 | 2. Memoria | Errores, vocabulario, datos del alumno y nivel medido (A1 a C2) | ✅ |
 | 3. Subagentes y skills | `planner`, `pronunciation`, `corrector`; escenas de práctica | ✅ |
 | 4. Voz | Kokoro en el servidor, frases pregrabadas, reconocimiento del navegador | ✅ |
-| 5. Progreso | Panel, reto diario y plan semanal | ✅ |
+| 5. Progreso | Panel con nivel, racha, repaso y lo que Flamingo sabe de ti | ✅ |
 | 6. Deploy | Vercel con `eve deploy`, CI en GitHub Actions, PWA instalable | ✅ |
 | 7. Aprendizaje | Repaso espaciado, diagnóstico de sonidos, autocorrección ([`RESEARCH.md`](RESEARCH.md)) | ✅ |
 | 8. Personalización | Flamingo te conoce; progreso por visitante; inicio de sesión con Google opcional | ✅ |
-| 9. Entrega | README con capturas, repo público, publicación y formulario | En curso |
+| 9. Modo inverso | Hablantes de inglés que aprenden español: chats, voz en español, progreso aparte | ✅ |
+| 10. Entrega | README con capturas, repo público, publicación y formulario | En curso |
 
 ## 5. Lo que queda por hacer
 
 - Probar en teléfonos reales (hasta ahora, perfiles emulados en las pruebas automáticas).
-- Los schedules (reto diario y plan semanal) corren sin saber para qué visitante: hoy cada
-  visitante genera los suyos con un toque en el panel.
+- El modo inverso (aprender español) cubre los chats: sin Pronunciar, sin medición de nivel y
+  con la interfaz todavía en español.
 - Voz pregrabada solo para la voz por defecto; las otras cuatro se generan en el momento.
-- Modo inverso: hablantes de inglés que aprenden español.
 
 ## 6. Límites conocidos del plan gratuito
 

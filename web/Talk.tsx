@@ -22,7 +22,7 @@ import {
   type WordScore,
 } from "./voice";
 import { Account } from "./account";
-import { learnerId } from "./learner";
+import { learnerKey, learning, switchLearning } from "./learner";
 import { LOCAL_PHRASES, PRACTICE_INTROS } from "./lines";
 import { nextClockRuns, SILENCE_CLOSE_MS, turnPause, voiceGate } from "./turn";
 import { compare, grade, isEcho, norm, PASS, phraseWords, type Attempt } from "./practice";
@@ -47,12 +47,14 @@ const cleanText = (text: string) => text.replace(SPEECH_CHECK, "").replace(SPANI
  * The ways in, few on purpose: each one matches a skill in agent/skills/. Travel, food and the
  * other scenes are still skills: Flamingo moves into them when the chat (or your world) goes there.
  */
-const TOPICS = [
+const ALL_TOPICS = [
   { id: "", emoji: "🎲", label: "Libre", tint: "t-pink" },
   { id: "pronunciation", emoji: "🎯", label: "Pronunciar", tint: "t-gold" },
   { id: "small-talk", emoji: "☕", label: "Charla", tint: "t-chat" },
   { id: "work", emoji: "💼", label: "Trabajo", tint: "t-lilac" },
 ];
+// Learning Spanish: the chats. Pronunciar's phrases, recordings and sound tips are all English.
+const TOPICS = learning === "es" ? ALL_TOPICS.filter((t) => t.id !== "pronunciation") : ALL_TOPICS;
 
 /** In a chat Flamingo may end with `Say: "…"`: a phrase to repeat, shown as a card and scored. */
 const PHRASE_RE = /Say:\s*["“]([^"”]+)["”]/i;
@@ -872,7 +874,7 @@ export function Talk({ active = true }: { active?: boolean }) {
     const s = session.current;
     session.current = null;
     if (!s?.turns) return;
-    const body = JSON.stringify({ ...s, learner: learnerId }); // a beacon can't carry the id as a header
+    const body = JSON.stringify({ ...s, learner: learnerKey }); // a beacon can't carry the id as a header
     const url = "/eve/v1/flamingo/session-end";
     // Closing the page: a beacon outlives it. Otherwise a plain (keepalive) request.
     if (closing && navigator.sendBeacon?.(url, new Blob([body], { type: "application/json" }))) return;
@@ -1318,9 +1320,9 @@ export function Talk({ active = true }: { active?: boolean }) {
         type="button"
         className="device-id"
         title="Copiar"
-        onClick={() => void navigator.clipboard?.writeText(learnerId).then(() => setNote("ID copiado"), () => {})}
+        onClick={() => void navigator.clipboard?.writeText(learnerKey).then(() => setNote("ID copiado"), () => {})}
       >
-        ID de este dispositivo: <code>{learnerId}</code>
+        ID de este dispositivo: <code>{learnerKey}</code>
       </button>
     </div>
   );
@@ -1331,7 +1333,18 @@ export function Talk({ active = true }: { active?: boolean }) {
         <LeavesArt className="deco deco-leaves-l" />
         <LeavesArt className="deco deco-leaves-r" />
         <CapybaraArt className="deco deco-capy" />
-        <p className="tap">Elige un tema y haz clic en Flamingo</p>
+        <p className="tap">{learning === "es" ? "Pick a topic and tap Flamingo" : "Elige un tema y haz clic en Flamingo"}</p>
+        {/* The swap: learn English (hablas español), or the other way round. Each side keeps its
+            own progress and memory; switching reloads the app clean. */}
+        <div className="learn-swap" role="group" aria-label="Idioma que quieres aprender">
+          <button type="button" aria-pressed={learning === "en"} onClick={() => switchLearning("en")}>
+            🇬🇧 Aprendo inglés
+          </button>
+          <span aria-hidden="true">⇄</span>
+          <button type="button" aria-pressed={learning === "es"} onClick={() => switchLearning("es")}>
+            🇪🇸 I'm learning Spanish
+          </button>
+        </div>
         <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" hint />
         <div className="topics" aria-label="Temas">
           {TOPICS.map((t) => (
@@ -1623,7 +1636,7 @@ export function Talk({ active = true }: { active?: boolean }) {
             setPanel("none");
           }}
         >
-          <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="Type in English…" />
+          <input autoFocus value={draft} onChange={(e) => setDraft(e.target.value)} placeholder={learning === "es" ? "Escribe en español…" : "Type in English…"} />
           <button className="send" type="submit">➤</button>
         </form>
       )}

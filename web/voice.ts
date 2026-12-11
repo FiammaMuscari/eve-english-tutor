@@ -14,6 +14,7 @@ import { isIOS, isMobile } from "./device";
 import { audioContext, meterAudio, meterMic, meterStream, stopMeter } from "./meter";
 import { getSound, type Sound } from "./sound";
 import { transcribeLiteral } from "./literal";
+import { learning } from "./learner";
 import { cleanForSpeech } from "./lines";
 import recorded from "./voice-clips.json";
 
@@ -163,7 +164,7 @@ function livePreview(onInterim: (text: string) => void) {
   let rec: SpeechRecognitionLike;
   const start = () => {
     rec = new Ctor();
-    rec.lang = "en-US";
+    rec.lang = learning === "es" ? "es-MX" : "en-US";
     rec.continuous = true;
     rec.interimResults = true;
     rec.maxAlternatives = 1;
@@ -357,7 +358,7 @@ function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (me
 
   const start = () => {
     rec = new Ctor();
-    rec.lang = "en-US";
+    rec.lang = learning === "es" ? "es-MX" : "en-US";
     // Android repeats earlier words in continuous mode; one phrase per recognizer (restarted
     // below) gives clean text there.
     rec.continuous = !isMobile;
@@ -632,7 +633,7 @@ async function speakDevice(clean: string, sound: Sound, gen: number, onStart?: (
   if (sinceCancel < 200) await sleep(200 - sinceCancel); // let a cancel() settle (Android)
   if (gen !== speechGen || micOpen) return;
   const u = new SpeechSynthesisUtterance(clean);
-  u.lang = voice?.lang ?? "en-US";
+  u.lang = voice?.lang ?? (learning === "es" ? "es-MX" : "en-US");
   if (voice) u.voice = voice;
   u.rate = 0.97 * sound.speed;
   u.volume = sound.volume;
@@ -657,7 +658,27 @@ async function speakDevice(clean: string, sound: Sound, gen: number, onStart?: (
  * ones), then any US voice, then any English voice.
  */
 const chosenVoice = new Map<string, SpeechSynthesisVoice | null>();
+async function spanishVoice(): Promise<SpeechSynthesisVoice | null> {
+  if (chosenVoice.has("es")) return chosenVoice.get("es")!;
+  const synth = deviceVoice();
+  if (!synth) return null;
+  let voices = synth.getVoices();
+  if (!voices.length) {
+    await new Promise<void>((resolve) => {
+      synth.addEventListener("voiceschanged", () => resolve(), { once: true });
+      setTimeout(resolve, 1500);
+    });
+    voices = synth.getVoices();
+  }
+  const rank = (v: SpeechSynthesisVoice) =>
+    (/^es[-_](mx|us|419)/i.test(v.lang) ? 4 : 0) + (/natural|neural|premium|enhanced|google/i.test(v.name) ? 2 : 0);
+  const best = voices.filter((v) => /^es([-_]|$)/i.test(v.lang)).sort((a, b) => rank(b) - rank(a))[0] ?? null;
+  chosenVoice.set("es", best);
+  return best;
+}
 async function englishVoice(accent: "us" | "gb"): Promise<SpeechSynthesisVoice | null> {
+  // Learning Spanish: the fallback voice must be a Spanish one (Latin American first).
+  if (learning === "es") return spanishVoice();
   if (chosenVoice.has(accent)) return chosenVoice.get(accent)!;
   const synth = deviceVoice();
   if (!synth) return null;
@@ -880,7 +901,7 @@ async function speakNow(lines: string[], useServer: boolean, gen: number, onStar
   if (sinceCancel < 200) await sleep(200 - sinceCancel); // let a cancel() settle (Android)
   if (gen !== speechGen || micOpen) return;
   const u = new SpeechSynthesisUtterance(clean);
-  u.lang = voice?.lang ?? "en-US";
+  u.lang = voice?.lang ?? (learning === "es" ? "es-MX" : "en-US");
   if (voice) u.voice = voice;
   u.rate = 0.97 * sound.speed;
   u.volume = sound.volume;

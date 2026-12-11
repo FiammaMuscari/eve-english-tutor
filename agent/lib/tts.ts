@@ -11,6 +11,7 @@
  *   remembered: replays, cheers and practice phrases come back instantly.
  */
 import type { KokoroTTS } from "kokoro-js";
+import { spanishSounds } from "./spanish-sounds";
 
 const MODEL = "onnx-community/Kokoro-82M-v1.0-ONNX";
 type Voice = Parameters<KokoroTTS["generate"]>[1] extends { voice?: infer V } | undefined ? V : string;
@@ -108,9 +109,18 @@ export function wav16(samples: Float32Array, sampleRate: number): ArrayBuffer {
   return buffer;
 }
 
-/** One clip as WAV (24 kHz mono). */
-export function synthesizeWav(text: string, voice = "af_heart", speed = 1): Promise<ArrayBuffer> {
-  const key = `${voice}|${speed}|${text}`;
+/**
+ * Spanish, for learners of Spanish. The Kokoro model speaks it and ships Spanish voices, but
+ * kokoro-js only turns ENGLISH text into sounds (and its phonemizer carries English data only).
+ * So the text becomes sounds with our own rules (spanish-sounds.ts) and goes to the model
+ * directly. Same studio-like voice family as the English one, still free and inside this server.
+ */
+export const SPANISH_VOICE = "ef_dora";
+
+/** One clip as WAV (24 kHz mono). `lang` "es" speaks Spanish with the Spanish voice. */
+export function synthesizeWav(text: string, voice = "af_heart", speed = 1, lang: "en" | "es" = "en"): Promise<ArrayBuffer> {
+  if (lang === "es") voice = SPANISH_VOICE;
+  const key = `${lang}|${voice}|${speed}|${text}`;
   const hit = cache.get(key);
   if (hit) {
     cache.delete(key); // move to the newest end
@@ -119,7 +129,13 @@ export function synthesizeWav(text: string, voice = "af_heart", speed = 1): Prom
   }
   const job = queue.then(async () => {
     const tts = await loadKokoro();
-    const audio = await tts.generate(text, { voice: voice as Voice, speed });
+    const audio =
+      lang === "es"
+        ? await tts.generate_from_ids(tts.tokenizer(spanishSounds(text), { truncation: true }).input_ids, {
+            voice: voice as Voice,
+            speed,
+          })
+        : await tts.generate(text, { voice: voice as Voice, speed });
     const wav = wav16(audio.audio, audio.sampling_rate);
     cache.set(key, wav);
     if (cache.size > CACHE_LIMIT) cache.delete(cache.keys().next().value!);

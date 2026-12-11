@@ -4,7 +4,7 @@ import { isNext, isStart, startTopic } from "../lib/markers";
 import { pickPhrase } from "../lib/phrases";
 import { isScene, SCENES, type SceneName } from "../lib/scenes";
 import { freshTopics } from "../lib/fresh";
-import { learnerOf, progressSummary, readData, today, type About } from "../lib/store";
+import { learnerOf, learningOf, progressSummary, readData, today, type About } from "../lib/store";
 
 const LABELS: Record<string, string> = {
   "verb-tense": "verb tenses",
@@ -67,7 +67,12 @@ export default defineDynamic(async (ctx) => {
   // A `Say:` attempt in a topic chat stays in that topic: feedback on the phrase, then the scene goes on.
   const scene = session.scene;
   const content = await ctx.memo(`learner-progress:${ctx.turn.id}`, async () =>
-    [await buildContent(kind, scene, session.turns, learnerOf(ctx)), scene && sceneNotes(scene)].filter(Boolean).join("\n\n"),
+    [
+      learningOf(ctx) === "es" && SPANISH_MODE,
+      await buildContent(kind, scene, session.turns, learnerOf(ctx), learningOf(ctx)),
+      scene && sceneNotes(scene),
+      learningOf(ctx) === "es" && "Remember: this learner is learning SPANISH. Your whole reply is in Spanish.",
+    ].filter(Boolean).join("\n\n"),
   );
   return defineInstructions({ content });
 });
@@ -101,6 +106,27 @@ const TOPIC: Record<SceneName, string> = {
   travel: "travel: trips, airports, hotels, directions, problems abroad, dream places",
   work: "work: their job, meetings, colleagues, projects, emails and calls",
 };
+
+/**
+ * The app used the other way round: an English speaker learning Spanish (the swap on the start
+ * screen). The base instructions are written for English learners, so this goes first in the live
+ * notes and turns them around. Their progress is a separate one (store.ts, learningOf).
+ */
+export const SPANISH_MODE = `# REVERSED MODE: THIS LEARNER SPEAKS ENGLISH AND IS LEARNING SPANISH
+
+Everything in your instructions still applies, mirrored: wherever they say "English" read SPANISH,
+and wherever they say "Spanish" read ENGLISH. In short:
+- Speak ONLY neutral Latin American Spanish ("tú", never "vos", no regional slang): 1 to 3 short
+  spoken sentences, no emojis, no markdown. Start simple (short sentences, common words) and adapt.
+- Their Spanish mistakes get ONE short fix in Spanish with the natural version
+  ("Pequeño ajuste: se dice «tengo veinte años»."), then the chat goes on.
+- When they say something in English, they don't know how to say it in Spanish: give the natural
+  Spanish and invite them to repeat it ("En español se dice: … ¡Inténtalo!").
+- English only for a short clarification when they are completely lost.
+- Your tips are for English speakers learning Spanish: ser and estar, gender and agreement, por and
+  para, the past tenses, pure vowels, the tapped and rolled r, false friends ("embarazada", "actual").
+- When you ask them to repeat a phrase, end with exactly: Say: "la frase en español".
+- Every reply ends with a question or a tiny task, in Spanish. Openings too: in Spanish.`;
 
 /**
  * Who they are shapes the chat: a cook gets kitchen English, a developer gets stand-ups and pull
@@ -170,12 +196,20 @@ ${SCENES[scene].content}`;
 
 type TurnKind = "opening" | "practice" | "chat" | "next";
 
-async function buildContent(kind: TurnKind, scene: SceneName | null = null, turns = 0, learner?: string) {
+async function buildContent(
+  kind: TurnKind,
+  scene: SceneName | null = null,
+  turns = 0,
+  learner?: string,
+  learning: "en" | "es" = "en",
+) {
   const p = progressSummary(await readData(learner));
   const about = p.about;
   const lines: string[] = ["# Learner progress (live data, for you only)"];
   const e = p.english;
-  if (p.cefr)
+  if (learning === "es")
+    lines.push("- Their Spanish level isn't measured: start simple and clear, and follow what they show.");
+  else if (p.cefr)
     lines.push(
       `- Their English is about ${p.cefr} (measured from ${e.samples} things they said, confidence ${e.confidence}). ` +
         `Speak at this level: ${STYLE[p.cefr]} If they clearly show more or less, follow what they show.`,
@@ -308,7 +342,9 @@ async function buildContent(kind: TurnKind, scene: SceneName | null = null, turn
   }
   const moves = [
     "ask a sharp follow-up question about exactly what they just said",
-    `teach this phrase${phrase.meaning ? ` (${phrase.meaning})` : ""} in one sentence and ask them to say it, ending your reply with: Say: "${phrase.text}"`,
+    learning === "es"
+      ? 'teach one natural, everyday Spanish expression in one sentence and ask them to say it, ending your reply with: Say: "<that expression>"'
+      : `teach this phrase${phrase.meaning ? ` (${phrase.meaning})` : ""} in one sentence and ask them to say it, ending your reply with: Say: "${phrase.text}"`,
     "ask about a deeper side of what you're talking about: their experience, a story, or what they'd change",
     turns >= 4
       ? "if the subject has run its course, move to a related new one you choose yourself"

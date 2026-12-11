@@ -52,7 +52,7 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
 |---|---|---|
 | 🧠 **Brain** | Gemini free tier (`gemini-3.5-flash-lite`; when a model is busy it moves to the next free Gemini model and skips busy ones for a minute) | Gemini, or Ollama `qwen3:8b` on your GPU |
 | 👂 **Speech → text** | The browser's speech recognition (Chrome, Edge, Safari). In pronunciation practice on phones, the model itself listens to the short recording: it hears a learner's accent far better | Whisper `large-v3-turbo`, which also scores each word |
-| 🗣️ **Text → speech** | Kokoro, a studio-like voice. Fixed lines (every practice phrase) are **recorded ahead of time** and play at once; replies are generated inside the app's Vercel function (`kokoro-js`) and streamed sentence by sentence. The device voice is only a fallback | Kokoro on the local voice server |
+| 🗣️ **Text → speech** | Kokoro, a studio-like voice. Fixed lines (every practice phrase) are **recorded ahead of time** and play at once; replies are generated inside the app's Vercel function (`kokoro-js`) and streamed sentence by sentence. The device voice is only a fallback. For learners of Spanish, the same model speaks Spanish ([how](agent/lib/spanish-sounds.ts)) | Kokoro on the local voice server |
 | 💾 **Progress** | A private Vercel Blob store (free on Hobby), one progress per visitor, with safe concurrent writes | JSON files in `.data/` |
 | 📱 **App** | Installable PWA, opens offline | Same |
 | 🚀 **Hosting and CI** | Vercel Hobby and GitHub Actions | `npm run dev` |
@@ -103,8 +103,11 @@ the next time you open it.
 
 - **Your real English level** (A1 to C2): measured from what you say, not from how much you
   practice ([how](#how-your-english-level-is-measured)), with a confidence and a breakdown.
-- **Progress**: practice level and XP, streak, words to say again, what comes back today, this
-  week's plan, today's challenge, mistakes and new words. It refreshes by itself while you talk.
+- **Progress**: practice level and XP, streak, words to say again, what comes back today,
+  mistakes and new words. It refreshes by itself while you talk.
+- **Works both ways**: a swap on the start screen turns the app round for English speakers
+  learning Spanish (the chats, with a Spanish voice and the translation arrow pointing to
+  English). Each side keeps its own progress and memory.
 - **Yours alone, with no sign-in**: each device gets its own progress. Nobody else sees or
   changes it ([privacy](#privacy)).
 - **Optional sign-in with Google**: one tap ties the progress you already have to your account,
@@ -135,7 +138,6 @@ the next time you open it.
 | Tools | Session summaries, challenges, weekly plans, progress | [`agent/tools/`](agent/tools) |
 | Sandbox | The free in-process just-bash sandbox instead of a Vercel Sandbox VM (Flamingo runs no commands); eve's default bash/file/web tools are off, so prompts stay small and replies start sooner | [`agent/sandbox.ts`](agent/sandbox.ts), [`agent/agent.ts`](agent/agent.ts) |
 | Channel auth | Each device's random id becomes the session's caller (a custom `AuthFn`), so every tool, hook, subagent and instruction of that session reads and writes that visitor's progress only | [`agent/channels/eve.ts`](agent/channels/eve.ts) |
-| Schedules | Daily challenge at 8:00, new weekly plan on Sundays at 20:00 (for sessions with no visitor id; each visitor gets theirs with a tap on the dashboard) | [`agent/schedules/`](agent/schedules) |
 | Channels | A custom `flamingo` channel in the same server: progress API, phrases, tips, translation, speech scores, and the **Kokoro voice streamed sentence by sentence** | [`agent/channels/flamingo.ts`](agent/channels/flamingo.ts) |
 | Sessions and streaming | Durable conversations streamed to the app, with retries when the free model is busy | eve runtime |
 | React client | The app talks to the agent with `useEveAgent` (`eve/react`), served by `eveVite()` | [`web/`](web), [`vite.config.ts`](vite.config.ts) |
@@ -315,7 +317,7 @@ Repository secrets it uses (each step skips with a warning while its secret is m
 <summary><b>Where things live (open)</b></summary>
 
 ```
-agent/         the eve agent: instructions, hooks, tools, sandbox, subagents, skills, schedules, channels
+agent/         the eve agent: instructions, hooks, tools, sandbox, subagents, skills, channels
 web/           React app: Talk (voice chat + pronunciation practice), Progress, sound settings
 e2e/           browser tests (Playwright) and live checks
 tests/         unit and regression tests (Vitest)

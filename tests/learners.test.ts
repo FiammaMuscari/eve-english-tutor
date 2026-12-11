@@ -50,3 +50,17 @@ describe("every visitor has their own progress", () => {
     expect(learnerOf(null)).toBe(GUEST);
   });
 });
+
+describe("learning Spanish is a learner of its own", () => {
+  it("the Spanish side of a device has separate progress, and the server knows which side it is", async () => {
+    const { learningOf } = await import("../agent/lib/store");
+    await updateData((d) => void (d.turns = 7), ANA);
+    await updateData((d) => void (d.turns = 2), `${ANA}_es`);
+    expect((await readData(ANA)).turns).toBe(7);
+    expect((await readData(`${ANA}_es`)).turns).toBe(2);
+    expect(learningOf(new Request("http://x/", { headers: { [LEARNER_HEADER]: `${ANA}_es` } }))).toBe("es");
+    expect(learningOf(new Request("http://x/", { headers: { [LEARNER_HEADER]: ANA } }))).toBe("en");
+    expect(learningOf({ session: { auth: { initiator: deviceAuth(`${ANA}_es`), current: null } } })).toBe("es");
+    expect(learningOf(null)).toBe("en");
+  });
+});

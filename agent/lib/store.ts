@@ -268,6 +268,16 @@ export function learnerOf(source: Request | { session?: { auth?: { initiator?: C
   return id ? learnerKey(id.slice(DEVICE.length)) : GUEST;
 }
 
+/**
+ * What they are learning. An English speaker learning Spanish uses the app "the other way round":
+ * the app adds `_es` to the device's id, so that side has its own progress, memory and sessions,
+ * and switching back and forth never mixes the two.
+ */
+export const SPANISH = "_es";
+export function learningOf(source: Parameters<typeof learnerOf>[0]): "en" | "es" {
+  return learnerOf(source).endsWith(SPANISH) ? "es" : "en";
+}
+
 /** No learner: the single file from before visitors had their own (tests and old data only). */
 const dataFile = (learner?: string) =>
   learner === undefined ? path.join(dataDir(), "flamingo.json") : path.join(dataDir(), "learners", `${learnerKey(learner)}.json`);

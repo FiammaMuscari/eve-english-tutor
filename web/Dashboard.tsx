@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { FlamingoArt, LagoonArt, SlothArt, ToucanArt } from "./art";
-import { RestartIcon, SpeakerIcon } from "./icons";
+import { FlamingoArt, LagoonArt } from "./art";
+import { SpeakerIcon } from "./icons";
 import { speak } from "./voice";
 
 type Mistake = { id: string; original: string; correction: string; category: string; explanation: string };
@@ -53,22 +53,6 @@ const CATEGORY: Record<string, [string, string]> = {
 
 // The same day names as the week's plan below (they used to be single letters here).
 const WEEK = ["Lu", "Ma", "Mi", "Ju", "Vi", "Sá", "Do"];
-const DAY_ES: Record<string, string> = { mo: "Lu", tu: "Ma", we: "Mi", th: "Ju", fr: "Vi", sa: "Sá", su: "Do" };
-
-/** A picture for each day's focus, so the week reads at a glance. */
-function focusEmoji(focus: string) {
-  const f = focus.toLowerCase();
-  if (/pronunc|sound|accent/.test(f)) return "👄";
-  if (/prepos/.test(f)) return "📍";
-  if (/article/.test(f)) return "🅰️";
-  if (/tense|past|present|future|verb/.test(f)) return "⏳";
-  if (/vocab|word|idiom|phrasal|slang/.test(f)) return "📚";
-  if (/listen/.test(f)) return "🎧";
-  if (/interview|work|job/.test(f)) return "💼";
-  if (/travel|trip/.test(f)) return "✈️";
-  if (/conversation|speak|talk|fluency/.test(f)) return "🗣️";
-  return "🎯";
-}
 const grade = (p: number) => (p >= 80 ? "good" : p >= 55 ? "ok" : "bad");
 const isoDay = (d: Date) => new Intl.DateTimeFormat("en-CA").format(d);
 
@@ -116,7 +100,10 @@ function Ring({ value, size = 128, stroke = 10 }: { value: number; size?: number
 }
 
 /** The last progress seen, also across app restarts: the dashboard shows it at once, then refreshes in place. */
-const CACHE_KEY = "flamingo.progress";
+import { learning } from "./learner";
+
+// One cached copy per language being learned: switching never shows the other side's numbers.
+const CACHE_KEY = learning === "es" ? "flamingo.progress.es" : "flamingo.progress";
 function cachedProgress(): Progress | null {
   try {
     const saved = JSON.parse(localStorage.getItem(CACHE_KEY) ?? "null") as Progress | null;
@@ -132,9 +119,7 @@ function cachedProgress(): Progress | null {
  */
 export function Dashboard({ active = true }: { active?: boolean }) {
   const [data, setData] = useState<Progress | null>(cachedProgress);
-  const [pending, setPending] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [openDay, setOpenDay] = useState<string | null>(null);
   const [more, setMore] = useState(false);
 
   async function load() {
@@ -160,64 +145,11 @@ export function Dashboard({ active = true }: { active?: boolean }) {
     return () => clearInterval(t);
   }, [active]);
 
-  /**
-   * Asks Flamingo's planner for a new challenge or weekly plan, and waits for it: the button says
-   * "Preparando…" exactly until the new one is on screen (it used to say so for a fixed 45 s,
-   * long after the result had arrived, and looked broken). Says so if it couldn't be made.
-   */
-  const [failed, setFailed] = useState<string | null>(null);
-  async function regenerate(kind: "plan" | "challenge") {
-    if (pending) return;
-    setPending(kind);
-    setFailed(null);
-    const part = (p: Progress | null) => JSON.stringify((kind === "challenge" ? p?.todaysChallenge : p?.currentPlan) ?? null);
-    const before = part(data);
-    try {
-      const res = await fetch(`/eve/v1/flamingo/plan/${kind}`, { method: "POST" });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      for (let i = 0; i < 24; i++) {
-        await new Promise((r) => setTimeout(r, 2500)); // the planner works in the background: up to a minute
-        const text = await fetch("/eve/v1/flamingo/progress")
-          .then((r) => (r.ok ? r.text() : null))
-          .catch(() => null);
-        if (!text) continue;
-        const next = JSON.parse(text) as Progress;
-        if (part(next) !== before) {
-          setData(next);
-          localStorage.setItem(CACHE_KEY, text);
-          setPending(null);
-          return;
-        }
-      }
-      throw new Error("timeout");
-    } catch {
-      setFailed(kind);
-      setPending(null);
-    }
-  }
-
-  // No challenge for today or no weekly plan yet (a new learner, or the morning schedule didn't
-  // run): ask the planner once a day instead of leaving the cards empty until you tap ↻.
-  useEffect(() => {
-    if (!active || !data || pending) return;
-    const day = isoDay(new Date());
-    for (const kind of ["challenge", "plan"] as const) {
-      const missing = kind === "challenge" ? !data.todaysChallenge : !data.currentPlan;
-      const key = `flamingo.asked.${kind}`;
-      if (missing && localStorage.getItem(key) !== day) {
-        localStorage.setItem(key, day);
-        void regenerate(kind);
-        return; // one at a time: the free model allows few calls a minute
-      }
-    }
-  }, [active, data, pending]);
-
   // A failed refresh keeps what's on screen; the error only shows when there's nothing to show.
   if (!data) return error ? <div className="error">{error}</div> : <p className="muted">…</p>;
 
   const practiced = new Set(data.practiceDays);
   const today = isoDay(new Date());
-  const todayName = new Date().toLocaleDateString("en-US", { weekday: "long" }).toLowerCase();
   const maxCat = Math.max(1, ...data.topCategories.map((c) => c.count));
   const maxHard = Math.max(1, ...data.hardWords.map((w) => w.count));
 
@@ -234,16 +166,18 @@ export function Dashboard({ active = true }: { active?: boolean }) {
         </div>
         <div className="hero-text">
           <span className="hero-level">
-            {data.english.cefr ? `Inglés ${data.english.cefr}` : "Inglés: midiendo…"}
+            {learning === "es" ? "Español" : data.english.cefr ? `Inglés ${data.english.cefr}` : "Inglés: midiendo…"}
           </span>
-          <span className="hero-band">{data.english.cefr ? BAND_NAMES[data.english.cefr] : "Habla en inglés y te digo tu nivel"}</span>
+          <span className="hero-band">
+            {learning === "es" ? "Learning Spanish" : data.english.cefr ? BAND_NAMES[data.english.cefr] : "Habla en inglés y te digo tu nivel"}
+          </span>
           <span className="xp-small">
             Práctica: nivel {data.level}
             <br />
             {data.xp} / {data.nextLevelXp} XP
           </span>
         </div>
-        <EnglishLevel e={data.english} />
+        {learning !== "es" && <EnglishLevel e={data.english} />}
       </div>
 
       <div className="tiles">
@@ -351,70 +285,6 @@ export function Dashboard({ active = true }: { active?: boolean }) {
           </div>
         </article>
       )}
-
-      <article className="card challenge-card">
-        <ToucanArt className="challenge-art" />
-        <div className="challenge-body">
-          <h3>{data.todaysChallenge?.completed ? "✅" : "🎯"} Reto de hoy</h3>
-          {data.todaysChallenge ? (
-            <>
-              <strong>{data.todaysChallenge.title}</strong>
-              <p>{data.todaysChallenge.task}</p>
-            </>
-          ) : (
-            <p className="muted">{pending === "challenge" ? "Preparando tu reto…" : "Un reto corto para hablar hoy."}</p>
-          )}
-          {failed === "challenge" && <p className="make-failed">No se pudo crear ahora. Toca de nuevo en un momento.</p>}
-        </div>
-        {/* A button that says what it does (it was a bare ↻). */}
-        <button className="make-btn" disabled={pending !== null} onClick={() => void regenerate("challenge")}>
-          {pending === "challenge" ? "Preparando…" : (
-            <>
-              <RestartIcon className="ico tiny" /> {data.todaysChallenge ? "Otro reto" : "Crear reto"}
-            </>
-          )}
-        </button>
-      </article>
-
-      <article className="card">
-        {/* The sloth keeps an empty card company; with a plan, the days need the room. */}
-        {!data.currentPlan && <SlothArt className="card-art" />}
-        <header>
-          <h3>🗓️ Semana</h3>
-          <button className="make-btn" disabled={pending !== null} onClick={() => void regenerate("plan")}>
-            {pending === "plan" ? "Preparando…" : (
-              <>
-                <RestartIcon className="ico tiny" /> {data.currentPlan ? "Otro plan" : "Crear plan"}
-              </>
-            )}
-          </button>
-        </header>
-        {data.currentPlan ? (
-          <>
-            <div className="plan-days">
-              {data.currentPlan.days.map((d) => (
-                <button
-                  key={d.day}
-                  className={`plan-day ${d.day.toLowerCase() === todayName ? "today" : ""} ${openDay === d.day ? "open" : ""}`}
-                  onClick={() => setOpenDay(openDay === d.day ? null : d.day)}
-                >
-                  <b>{DAY_ES[d.day.slice(0, 2).toLowerCase()] ?? d.day.slice(0, 2)}</b>
-                  <span className="plan-emoji">{focusEmoji(d.focus)}</span>
-                </button>
-              ))}
-            </div>
-            {openDay && (
-              <p className="plan-activity fade">
-                <b>{data.currentPlan.days.find((d) => d.day === openDay)?.focus}</b>
-                <br />
-                {data.currentPlan.days.find((d) => d.day === openDay)?.activity}
-              </p>
-            )}
-          </>
-        ) : (
-          <p className="muted">{pending === "plan" ? "Preparando tu semana…" : "Flamingo arma qué practicar cada día."}</p>
-        )}
-      </article>
 
       {data.topCategories.length > 0 && (
         <article className="card">

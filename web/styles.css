@@ -720,7 +720,7 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
   .stage:not(.start) .orb { width: clamp(96px, calc(100vh - 510px), 300px); width: clamp(96px, calc(100dvh - 510px), 300px); }
   .stage.reviewing:not(.start) .orb { width: clamp(84px, calc(100vh - 610px), 300px); width: clamp(84px, calc(100dvh - 610px), 300px); }
 }
-.stage.start .orb { width: clamp(120px, calc(100vh - 430px), min(68vw, 300px)); width: clamp(120px, calc(100dvh - 430px), min(68vw, 300px)); }
+.stage.start .orb { width: clamp(110px, calc(100vh - 476px), min(68vw, 300px)); width: clamp(110px, calc(100dvh - 476px), min(68vw, 300px)); }
 .stage { gap: clamp(6px, 1.6vh, 14px); }
 .stage.start { gap: clamp(8px, 1.8vh, 14px); padding-bottom: clamp(20px, 9vh, 130px); }
 .stage.start .orb { margin-bottom: clamp(-30px, -3vh, -12px); }
@@ -850,3 +850,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .bubble.practiced .replay { flex: none; position: static; translate: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
 
 .make-failed { margin: 4px 0 0; font-size: var(--fs-label); color: var(--warn); }
+
+/* The swap on the start screen: which language you are learning. */
+.learn-swap { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
+.learn-swap button { border: 0; background: none; color: var(--muted); font-family: var(--font-display); font-weight: 800; font-size: clamp(11.5px, 1.75vh, 13px); padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
+.learn-swap button[aria-pressed="true"] { background: var(--accent); color: #fff; }

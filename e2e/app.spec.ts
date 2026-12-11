@@ -321,6 +321,34 @@ test("signing in with Google moves this device to the account's progress, and si
   expect(await page.evaluate(() => localStorage.getItem("flamingo.learner"))).not.toBe(ACCOUNT);
 });
 
+test("the swap turns the app round: learning Spanish has its own id, chats only, and switches back", async ({ page }) => {
+  await mockApi(page);
+  await quiet(page);
+  const ids: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/eve/v1/flamingo/voice-status")) ids.push(r.headers()["x-flamingo-learner"] ?? "");
+  });
+  await page.goto("/");
+  await expect(page.getByText("Elige un tema y haz clic en Flamingo")).toBeVisible();
+  await expect(page.locator(".topics .topic")).toHaveCount(4);
+  await page.getByRole("button", { name: /I'm learning Spanish/ }).click();
+  // The app reloads on the Spanish side.
+  await expect(page.getByText("Pick a topic and tap Flamingo")).toBeVisible();
+  await expect(page.getByRole("button", { name: /I'm learning Spanish/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".topics .topic")).toHaveCount(3);
+  await expect(page.getByText("Pronunciar", { exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Mi progreso" }).click();
+  await expect(page.locator(".hero-level")).toHaveText("Español");
+  await page.getByRole("button", { name: "Hablar" }).click();
+  await page.getByRole("button", { name: /Aprendo inglés/ }).click();
+  await expect(page.getByText("Elige un tema y haz clic en Flamingo")).toBeVisible();
+  await expect(page.locator(".topics .topic")).toHaveCount(4);
+  // Same device, two learners: the Spanish side is the id plus "_es".
+  expect(ids.at(0)).toMatch(/^[A-Za-z0-9-]{16,64}$/);
+  expect(ids.some((id) => id === `${ids[0]}_es`)).toBe(true);
+  expect(ids.at(-1)).toBe(ids[0]);
+});
+
 test("Pronunciar never hangs: with the server down it starts with one of the app's own phrases", async ({ page }) => {
   await mockApi(page);
   await fakeSpeaker(page);
@@ -544,33 +572,6 @@ test.describe("progress", () => {
     await expect(page.locator(".about-chip")).toHaveCount(3);
     await expect(page.locator(".review-list li")).toContainText("call it a day");
     await expect(page.getByText("3 ya aprendidas")).toBeVisible();
-  });
-
-  test("\"Otro reto\" waits for the new challenge and shows it; a failure says so", async ({ page }) => {
-    const challenge = (title: string) => ({ date: "2026-12-11", title, task: "Say three sentences.", focus: "speaking", completed: false });
-    let current = challenge("Order like a local");
-    let asked = 0;
-    await mockApi(page, MEASURED);
-    await page.route("**/eve/v1/flamingo/progress", (route) =>
-      route.fulfill({ json: { ...MEASURED, currentPlan: { createdAt: "", weekOf: "", goals: [], notes: "", days: [] }, todaysChallenge: current } }),
-    );
-    await page.route("**/eve/v1/flamingo/plan/challenge", (route) => {
-      asked++;
-      if (asked === 1) {
-        setTimeout(() => (current = challenge("My weekend, in the past")), 1500); // the planner finishes a bit later
-        return route.fulfill({ status: 202, json: {} });
-      }
-      return route.fulfill({ status: 503, body: "busy" });
-    });
-    await page.goto("/");
-    await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.getByText("Order like a local")).toBeVisible();
-    await page.getByRole("button", { name: "Otro reto" }).click();
-    await expect(page.getByRole("button", { name: "Preparando…" }).first()).toBeVisible();
-    await expect(page.getByText("My weekend, in the past")).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByRole("button", { name: "Otro reto" })).toBeEnabled(); // ready again the moment it arrives
-    await page.getByRole("button", { name: "Otro reto" }).click();
-    await expect(page.getByText(/No se pudo crear ahora/)).toBeVisible();
   });
 
   test("invites a new learner to say what they do", async ({ page }) => {
