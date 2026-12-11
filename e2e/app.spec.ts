@@ -187,6 +187,30 @@ test("with words to review on screen, your scored phrase still sits above the do
   expect(orb.width).toBeGreaterThanOrEqual(68);
 });
 
+test("Pronunciar's Chat popup lists the phrases you tried, each with a button to hear it again", async ({ page }) => {
+  await mockApi(page);
+  await fakeSpeaker(page);
+  await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
+  await fakeMic(page, "Good night"); // a miss on "Good morning"
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await page.locator(".dock").getByText("Chat").click();
+  await expect(page.getByText(/Aquí verás las frases que practiques/)).toBeVisible();
+  await page.locator(".scrim").click({ position: { x: 5, y: 5 } });
+  await page.locator("button.mic").click();
+  await expect(page.locator(".my-line")).toContainText("Good night");
+  await page.locator("button.mic").click();
+  await expect(page.locator(".attempt .w.bad").first()).toBeVisible({ timeout: 15_000 });
+  await page.locator(".dock").getByText("Chat").click();
+  const row = page.locator(".sheet.history .bubble.practiced");
+  await expect(row).toHaveCount(1);
+  await expect(row.locator(".w.bad")).toHaveText("morning");
+  const before = await plays(page);
+  await row.getByRole("button", { name: "Escuchar: Good morning" }).click();
+  await expect.poll(() => plays(page)).toBeGreaterThan(before);
+});
+
 test("a word that came out as another one gets a tip about that sound", async ({ page }) => {
   await mockApi(page);
   await fakeSpeaker(page);

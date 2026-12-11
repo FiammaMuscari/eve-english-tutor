@@ -244,12 +244,28 @@ export default defineChannel({
     GET("/eve/v1/flamingo/voice-status", async () => {
       const [stt, local] = await Promise.all([reachable(`${whisperUrl()}/health`), localVoiceServer()]);
       // Speech always works: the voice server on this PC, or Kokoro inside this server.
-      return Response.json({ stt, tts: true, ttsEngine: local ? "local" : "server" });
+      // sttCloud: the model itself can transcribe a recording (Gemini hears audio; a local Ollama model doesn't).
+      const { provider } = await import("../lib/model");
+      return Response.json({ stt, sttCloud: provider() !== "ollama", tts: true, ttsEngine: local ? "local" : "server" });
     }),
 
     // Speech → text. Body: multipart form with "file" (audio). task=translate turns Spanish into English.
     POST("/eve/v1/flamingo/stt", async (request) => {
       const form = await request.formData();
+      // No Whisper server (the deployed app): the model listens to the recording itself. On a
+      // phone this hears a learner far better than the phone's own recognizer, which guesses
+      // other words and misses the first ones while it starts up.
+      if (!(await reachable(`${whisperUrl()}/health`))) {
+        const { transcribeRecording } = await import("../lib/hear");
+        const file = form.get("file") as Blob | null;
+        if (!file || file.size < 500 || file.size > 4_000_000) return Response.json({ text: "" });
+        try {
+          const text = await transcribeRecording(new Uint8Array(await file.arrayBuffer()), file.type || "audio/wav");
+          return Response.json({ text, language: "en", translation: null, unclear: [], words: [] });
+        } catch {
+          return new Response("No pude escuchar la grabación. Inténtalo de nuevo.", { status: 503 });
+        }
+      }
       const out = new FormData();
       out.set("file", form.get("file") as Blob, "speech.webm");
       out.set("model", process.env.WHISPER_MODEL ?? "large-v3-turbo");

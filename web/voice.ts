@@ -19,7 +19,13 @@ import recorded from "./voice-clips.json";
 
 export { cleanForSpeech };
 
-export type VoiceStatus = { stt: boolean; tts: boolean; ttsEngine?: "local" | "server" };
+export type VoiceStatus = {
+  stt: boolean;
+  /** The server's model can transcribe a recording (the deployed app): used for practice on phones. */
+  sttCloud?: boolean;
+  tts: boolean;
+  ttsEngine?: "local" | "server";
+};
 /** "literal": wav2vec2 on this device, practice only (literal.ts). */
 export type Engine = "whisper" | "browser" | "literal";
 
@@ -114,7 +120,8 @@ export async function startListening(
     onFail?.(message);
   };
   const inner = await (engine === "whisper"
-    ? startRecorder(onInterim, (blob, o) => transcribe(blob, o.language), true)
+    ? // Phones can't share the mic with the browser's recognizer: no live words there.
+      startRecorder(onInterim, (blob, o) => transcribe(blob, o.language), !isMobile)
     : engine === "literal"
       ? startRecorder(
           onInterim,
@@ -236,11 +243,57 @@ async function startRecorder(
 }
 
 /** Whisper on this PC: text plus a confidence for every word. */
+/**
+ * A recording as a small WAV (16 kHz mono): every phone records in its own format (WebM on
+ * Android, MP4 on iPhone), and this one every listener understands. About 30 KB per second.
+ * Null when the browser can't decode its own recording: the original is sent then.
+ */
+async function toWav(blob: Blob): Promise<Blob | null> {
+  const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!Ctx || typeof OfflineAudioContext === "undefined") return null;
+  const ctx = new Ctx();
+  try {
+    const decoded = await ctx.decodeAudioData(await blob.arrayBuffer());
+    const rate = 16_000;
+    const offline = new OfflineAudioContext(1, Math.max(1, Math.ceil(decoded.duration * rate)), rate);
+    const src = offline.createBufferSource();
+    src.buffer = decoded;
+    src.connect(offline.destination);
+    src.start();
+    const samples = (await offline.startRendering()).getChannelData(0);
+    const out = new DataView(new ArrayBuffer(44 + samples.length * 2));
+    const ascii = (at: number, text: string) => [...text].forEach((c, i) => out.setUint8(at + i, c.charCodeAt(0)));
+    ascii(0, "RIFF");
+    out.setUint32(4, 36 + samples.length * 2, true);
+    ascii(8, "WAVEfmt ");
+    out.setUint32(16, 16, true);
+    out.setUint16(20, 1, true);
+    out.setUint16(22, 1, true);
+    out.setUint32(24, rate, true);
+    out.setUint32(28, rate * 2, true);
+    out.setUint16(32, 2, true);
+    out.setUint16(34, 16, true);
+    ascii(36, "data");
+    out.setUint32(40, samples.length * 2, true);
+    for (let i = 0; i < samples.length; i++) {
+      const s = Math.max(-1, Math.min(1, samples[i]!));
+      out.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+    }
+    return new Blob([out], { type: "audio/wav" });
+  } catch {
+    return null;
+  } finally {
+    void ctx.close();
+  }
+}
+
 async function transcribe(blob: Blob, language?: "en"): Promise<Heard | null> {
+  const wav = await toWav(blob);
   const form = new FormData();
-  form.set("file", blob, "speech.webm");
+  if (wav) form.set("file", wav, "speech.wav");
+  else form.set("file", blob, "speech.webm");
   if (language) form.set("language", language);
-  const res = await fetch("/eve/v1/flamingo/stt", { method: "POST", body: form });
+  const res = await fetch("/eve/v1/flamingo/stt", { method: "POST", body: form, signal: AbortSignal.timeout(20_000) });
   if (!res.ok) throw new Error(await res.text());
   const heard = (await res.json()) as Heard;
   // Only English is scored: a Spanish sentence has no pronunciation to grade.
@@ -308,7 +361,7 @@ function startBrowserRecognition(onInterim: (text: string) => void, onFail?: (me
     // below) gives clean text there.
     rec.continuous = !isMobile;
     rec.interimResults = true;
-    rec.maxAlternatives = 3; // practice keeps the reading closest to the phrase (transcript.ts)
+    rec.maxAlternatives = 5; // practice keeps the reading closest to the phrase (transcript.ts)
     rec.onresult = (e) => {
       heard.result(e.results);
       onInterim(heard.text);

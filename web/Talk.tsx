@@ -548,6 +548,8 @@ export function Talk({ active = true }: { active?: boolean }) {
   const passing = useRef(false);
   /** Your last try at the practice phrase (passes aren't sent to the agent, so they live here). */
   const [practiceAttempt, setPracticeAttempt] = useState<Attempt | null>(null);
+  /** This session's practice, phrase by phrase (the last try of each): the Chat popup shows it. */
+  const [practiced, setPracticed] = useState<{ phrase: string; attempt: Attempt }[]>([]);
   /** Badly said words to look at before the next phrase. */
   const [toReview, setToReview] = useState<string[] | null>(null);
   const reviewDone = useRef<(() => void) | null>(null);
@@ -893,6 +895,7 @@ export function Talk({ active = true }: { active?: boolean }) {
     stopSpeaking();
     setSpeaking(false);
     setVoiceWait(false);
+    setPracticed([]);
     setPanel("none");
     setDrill(null);
     setFeedback(null);
@@ -1028,7 +1031,8 @@ export function Talk({ active = true }: { active?: boolean }) {
       // Sound all the time (music, people nearby) but no new words for much longer: you're done.
       else if (text && now - liveAt.current.at > pause + 2500) done();
       // A meter but no words yet (slow recognizer): sound, then a long quiet.
-      else if (!text && spoke && quietSince && now - quietSince > 2600) done();
+      // (In practice the phrase is short and known: a shorter quiet is enough.)
+      else if (!text && spoke && quietSince && now - quietSince > (practice ? 1100 : 2600)) done();
       else if (!spoke && !text && now - startedAt > SILENCE_CLOSE_MS) {
         clearInterval(timer);
         listener.current?.cancel();
@@ -1105,7 +1109,14 @@ export function Talk({ active = true }: { active?: boolean }) {
       setLive("");
       try {
         listener.current = await startListening(
-          practice && literalState().status === "ready" ? "literal" : activeEngine,
+          // Practice on a phone: record the phrase and let the server's model listen to it. The
+          // phone's own recognizer guesses other words with a learner's accent and misses the
+          // first ones while it starts.
+          practice && literalState().status === "ready"
+            ? "literal"
+            : practice && isMobile && voice.sttCloud
+              ? "whisper"
+              : activeEngine,
           (text) => {
             setLive(text);
             liveAt.current = { text, at: performance.now() };
@@ -1165,6 +1176,8 @@ export function Talk({ active = true }: { active?: boolean }) {
       if (practice && attempt) {
         if (session.current) session.current.turns++;
         setPracticeAttempt(attempt);
+        const phrase = target!;
+        setPracticed((list) => [...list.filter((p) => p.phrase !== phrase), { phrase, attempt }].slice(-30));
         if (attempt.score >= PASS) void passPhrase(myRound, heard, attempt);
         else missPhrase(heard, attempt);
         return;
@@ -1622,7 +1635,23 @@ export function Talk({ active = true }: { active?: boolean }) {
               <TypeIcon className="ico tiny" /> Escribir
             </button>
           )}
-          {messages.length === 0 && <p className="muted history-empty">Aquí verás lo que hablen.</p>}
+          {practice ? (
+            // Pronunciar: the phrases you've tried, each with its colors, score and a button to hear it.
+            practiced.length === 0 ? (
+              <p className="muted history-empty">Aquí verás las frases que practiques, para oírlas de nuevo.</p>
+            ) : (
+              practiced.map(({ phrase, attempt }) => (
+                <div key={phrase} className="bubble practiced">
+                  <AttemptView attempt={attempt} onWord={() => void say(phrase)} />
+                  <button className="replay" title="Escuchar la frase" aria-label={`Escuchar: ${phrase}`} onClick={() => void say(phrase)}>
+                    <SpeakerIcon />
+                  </button>
+                </div>
+              ))
+            )
+          ) : (
+            messages.length === 0 && <p className="muted history-empty">Aquí verás lo que hablen.</p>
+          )}
           {messages.map((m) => (
             <div key={m.id} className={`bubble ${m.role}`}>
               {m.role === "user" ? (

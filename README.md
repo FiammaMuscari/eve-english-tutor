@@ -51,7 +51,7 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
 | | Deployed (the link) | On your computer |
 |---|---|---|
 | 🧠 **Brain** | Gemini free tier (`gemini-3.5-flash-lite`; when a model is busy it moves to the next free Gemini model and skips busy ones for a minute) | Gemini, or Ollama `qwen3:8b` on your GPU |
-| 👂 **Speech → text** | The browser's speech recognition (Chrome, Edge, Safari) | Whisper `large-v3-turbo`, which also scores each word |
+| 👂 **Speech → text** | The browser's speech recognition (Chrome, Edge, Safari). In pronunciation practice on phones, the model itself listens to the short recording: it hears a learner's accent far better | Whisper `large-v3-turbo`, which also scores each word |
 | 🗣️ **Text → speech** | Kokoro, a studio-like voice. Fixed lines (every practice phrase) are **recorded ahead of time** and play at once; replies are generated inside the app's Vercel function (`kokoro-js`) and streamed sentence by sentence. The device voice is only a fallback | Kokoro on the local voice server |
 | 💾 **Progress** | A private Vercel Blob store (free on Hobby), one progress per visitor, with safe concurrent writes | JSON files in `.data/` |
 | 📱 **App** | Installable PWA, opens offline | Same |
@@ -334,7 +334,8 @@ docs/          the research behind the design, plan and prompts
   and the server keeps one progress per id: nobody sees or changes anyone else's.
 - **It stays in your own storage**: a private Blob store on your Vercel project, or a file on
   your computer. That includes what Flamingo learns about you (your job and interests).
-- **Conversations go to the model provider you choose** (Gemini, or Ollama on your machine).
+- **Conversations go to the model provider you choose** (Gemini, or Ollama on your machine). In
+  pronunciation practice on a phone, so does the short recording of the phrase; it isn't kept.
 - **No analytics, no ads.** For something current to talk about, the server reads Wikipedia's
   public most-read list of the day; nothing about you is sent.
 - Signing in with Google is optional: see the app's [privacy page](https://eve-english-tutor.vercel.app/privacy.html).

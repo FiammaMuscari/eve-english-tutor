@@ -842,3 +842,9 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .account-out { border: 0; background: none; color: var(--muted); font-size: var(--fs-label); text-decoration: underline; padding: 2px 6px; }
 .account-error { font-size: var(--fs-label); color: var(--warn); text-align: center; }
 .settings .account { align-items: flex-start; }
+
+/* Chat popup in Pronunciar: each phrase you tried, with its speaker button at the right. */
+.bubble.practiced { max-width: 100%; display: flex; align-items: center; gap: 10px; background: var(--bg); border: 1px solid var(--line); }
+.bubble.practiced .attempt { flex: 1; min-width: 0; font-size: var(--fs-body); text-align: left; }
+.bubble.practiced .confusion { font-size: var(--fs-label); }
+.bubble.practiced .replay { flex: none; position: static; translate: none; width: 40px; height: 40px; border: 0; border-radius: 50%; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; }
