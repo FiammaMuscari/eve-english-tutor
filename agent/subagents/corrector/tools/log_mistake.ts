@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { markPracticed, newId, updateData } from "../../../lib/store";
+import { learnerOf, markPracticed, newId, updateData } from "../../../lib/store";
 
 const mistakeSchema = z.object({
   original: z.string().min(1).describe("What the learner said, verbatim."),
@@ -27,13 +27,13 @@ export default defineTool({
     "practiced later. Never mention this tool to the learner.",
   inputSchema: z.object({ mistakes: z.array(mistakeSchema).min(1) }),
   label: false,
-  async execute({ mistakes }) {
+  async execute({ mistakes }, ctx) {
     const at = new Date().toISOString();
     const count = await updateData((data) => {
       markPracticed(data);
       data.mistakes.push(...mistakes.map((m) => ({ id: newId(), at, ...m })));
       return data.mistakes.length;
-    });
+    }, learnerOf(ctx));
     return { saved: mistakes.length, totalMistakes: count };
   },
 });

@@ -1,6 +1,6 @@
 ﻿import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { markPracticed, newId, updateData } from "../lib/store";
+import { learnerOf, markPracticed, newId, updateData } from "../lib/store";
 
 export default defineTool({
   description:
@@ -16,12 +16,12 @@ export default defineTool({
       .optional()
       .describe("Your estimate of the learner's CEFR speaking level."),
   }),
-  async execute(input) {
+  async execute(input, ctx) {
     const at = new Date().toISOString();
     return updateData((data) => {
       markPracticed(data);
       data.sessions.push({ id: newId(), at, ...input });
       return { saved: true, sessions: data.sessions.length };
-    });
+    }, learnerOf(ctx));
   },
 });

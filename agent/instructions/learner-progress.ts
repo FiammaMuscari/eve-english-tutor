@@ -4,7 +4,7 @@ import { isNext, isStart, startTopic } from "../lib/markers";
 import { pickPhrase } from "../lib/phrases";
 import { isScene, SCENES, type SceneName } from "../lib/scenes";
 import { freshTopics } from "../lib/fresh";
-import { progressSummary, readData, today, type About } from "../lib/store";
+import { learnerOf, progressSummary, readData, today, type About } from "../lib/store";
 
 const LABELS: Record<string, string> = {
   "verb-tense": "verb tenses",
@@ -67,7 +67,7 @@ export default defineDynamic(async (ctx) => {
   // A `Say:` attempt in a topic chat stays in that topic: feedback on the phrase, then the scene goes on.
   const scene = session.scene;
   const content = await ctx.memo(`learner-progress:${ctx.turn.id}`, async () =>
-    [await buildContent(kind, scene, session.turns), scene && sceneNotes(scene)].filter(Boolean).join("\n\n"),
+    [await buildContent(kind, scene, session.turns, learnerOf(ctx)), scene && sceneNotes(scene)].filter(Boolean).join("\n\n"),
   );
   return defineInstructions({ content });
 });
@@ -170,8 +170,8 @@ ${SCENES[scene].content}`;
 
 type TurnKind = "opening" | "practice" | "chat" | "next";
 
-async function buildContent(kind: TurnKind, scene: SceneName | null = null, turns = 0) {
-  const p = progressSummary(await readData());
+async function buildContent(kind: TurnKind, scene: SceneName | null = null, turns = 0, learner?: string) {
+  const p = progressSummary(await readData(learner));
   const about = p.about;
   const lines: string[] = ["# Learner progress (live data, for you only)"];
   const e = p.english;

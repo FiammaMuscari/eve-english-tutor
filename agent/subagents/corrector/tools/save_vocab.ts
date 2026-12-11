@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { markPracticed, newId, updateData } from "../../../lib/store";
+import { learnerOf, markPracticed, newId, updateData } from "../../../lib/store";
 
 export default defineTool({
   description:
@@ -12,7 +12,7 @@ export default defineTool({
     example: z.string().min(1).describe("A short natural example sentence in English."),
   }),
   label: false,
-  async execute(input) {
+  async execute(input, ctx) {
     const at = new Date().toISOString();
     return updateData((data) => {
       markPracticed(data);
@@ -20,6 +20,6 @@ export default defineTool({
       if (existing) return { saved: false, reason: "already saved" };
       data.vocab.push({ id: newId(), at, ...input });
       return { saved: true, totalVocab: data.vocab.length };
-    });
+    }, learnerOf(ctx));
   },
 });

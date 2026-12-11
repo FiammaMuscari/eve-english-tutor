@@ -1,6 +1,19 @@
 import { defineChannel, GET, POST } from "eve/channels";
 import { spanishMarks } from "../lib/spanish";
-import { cleanVocab, markPracticed, progressSummary, readData, recordSessionEnd, recordSpeech, today, updateData } from "../lib/store";
+import {
+  cleanVocab,
+  deviceAuth,
+  GUEST,
+  learnerKey,
+  learnerOf,
+  markPracticed,
+  progressSummary,
+  readData,
+  recordSessionEnd,
+  recordSpeech,
+  today,
+  updateData,
+} from "../lib/store";
 import { clampSpeed, isVoiceId, loadKokoro, synthesizeWav } from "../lib/tts";
 
 /**
@@ -55,8 +68,8 @@ function localVoiceServer() {
 
 export default defineChannel({
   routes: [
-    GET("/eve/v1/flamingo/progress", async () => {
-      const data = await readData();
+    GET("/eve/v1/flamingo/progress", async (request) => {
+      const data = await readData(learnerOf(request));
       return Response.json({
         ...progressSummary(data),
         mistakes: data.mistakes,
@@ -69,13 +82,15 @@ export default defineChannel({
     }),
 
     // Asks the planner (through Flamingo) for a new weekly plan or today's challenge.
-    POST("/eve/v1/flamingo/plan/:kind", async (_request, { from, params }) => {
+    POST("/eve/v1/flamingo/plan/:kind", async (request, { from, params }) => {
+      const who = learnerOf(request);
       const prompt =
         params.kind === "challenge"
           ? "Ask the planner subagent to create today's speaking challenge. Then end."
           : "Ask the planner subagent to review the learner's progress and create a new weekly study plan. Then end.";
+      // The planner's session belongs to this visitor: its tools save the plan in their progress.
       const delivery = await from(`dashboard-${params.kind}-${today()}-${Date.now()}`).send(prompt, {
-        auth: null,
+        auth: who === GUEST ? null : deviceAuth(who),
       });
       return Response.json(delivery, { status: 202 });
     }),
@@ -119,7 +134,8 @@ export default defineChannel({
       const { soundTips } = await import("../lib/sounds");
       const rules = soundTips(key);
       if (rules.length) return Response.json({ tip: rules.join(" ") });
-      const cached = (await readData()).pronunciation.find((p) => p.word === key)?.tip;
+      const who = learnerOf(request);
+      const cached = (await readData(who)).pronunciation.find((p) => p.word === key)?.tip;
       if (cached) return Response.json({ tip: cached });
       const { generateText } = await import("ai");
       const { flamingoModel, quickCall } = await import("../lib/model");
@@ -151,7 +167,7 @@ export default defineChannel({
       await updateData((data) => {
         const item = data.pronunciation.find((p) => p.word === key);
         if (item) item.tip = tip;
-      });
+      }, who);
       return Response.json({ tip });
     }),
 
@@ -159,7 +175,7 @@ export default defineChannel({
     POST("/eve/v1/flamingo/phrase", async (request) => {
       const { recent } = (await request.json().catch(() => ({}))) as { recent?: string[] };
       const { pickPhrase } = await import("../lib/phrases");
-      const p = progressSummary(await readData());
+      const p = progressSummary(await readData(learnerOf(request)));
       // Words whose spaced review is due come first: the phrase gives a chance to say their sound again.
       const hardWords = [...new Set([...p.review.words, ...p.hardWords.map((w) => w.word)])];
       return Response.json(pickPhrase({ cefr: p.cefr, hardWords, recent }));
@@ -176,7 +192,9 @@ export default defineChannel({
         startedAt: String(body.startedAt ?? ""),
       };
       if (!end.startedAt || Number.isNaN(Date.parse(end.startedAt))) return Response.json({ saved: false }, { status: 400 });
-      const saved = await updateData((data) => recordSessionEnd(data, end));
+      // A closing page sends this as a beacon, which can't carry headers: the id comes in the body.
+      const who = learnerOf(request) === GUEST ? learnerKey(String(body.learner ?? "")) : learnerOf(request);
+      const saved = await updateData((data) => recordSessionEnd(data, end), who);
       return Response.json({ saved });
     }),
 
@@ -202,7 +220,7 @@ export default defineChannel({
         // A chat message's late scores: the hook already counted that turn.
         if (!chat) data.turns += 1;
         recordSpeech(data, typeof clarity === "number" ? clarity : null, words, undefined, clean(said));
-      });
+      }, learnerOf(request));
       return Response.json({ ok: true });
     }),
 

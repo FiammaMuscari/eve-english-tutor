@@ -259,8 +259,9 @@ docs/          the research behind the design, plan and prompts
 
 ## Privacy
 
-Your progress lives only in your own storage: a private Blob store on your Vercel project, or a
-file on your computer. That includes what Flamingo learns about you (your job and interests), so
+Every visitor has their own progress: the app gives each device a random id (no sign-in), and the
+server keeps one progress per id, so nobody sees or changes anyone else's. It lives only in your
+own storage: a private Blob store on your Vercel project, or a file on your computer. That includes what Flamingo learns about you (your job and interests), so
 it can make the chat about your world. Conversations go to the model provider you choose (Gemini,
 or Ollama on your machine). No analytics, no ads. For something current to talk about, the server
 reads Wikipedia's public most-read list of the day; nothing about you is sent.

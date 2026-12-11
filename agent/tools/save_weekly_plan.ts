@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { today, updateData } from "../lib/store";
+import { learnerOf, today, updateData } from "../lib/store";
 
 export default defineTool({
   description: "Save the learner's weekly study plan. It shows on the dashboard.",
@@ -18,11 +18,11 @@ export default defineTool({
       .max(7),
     notes: z.string().describe("Why this plan: what the progress data showed. In Spanish."),
   }),
-  async execute(input) {
+  async execute(input, ctx) {
     return updateData((data) => {
       data.plans.push({ createdAt: new Date().toISOString(), weekOf: today(), ...input });
       data.plans = data.plans.slice(-12);
       return { saved: true };
-    });
+    }, learnerOf(ctx));
   },
 });

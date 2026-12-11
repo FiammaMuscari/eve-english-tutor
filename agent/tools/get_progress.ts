@@ -1,6 +1,6 @@
 import { defineTool } from "eve/tools";
 import { z } from "zod";
-import { progressSummary, readData } from "../lib/store";
+import { learnerOf, progressSummary, readData } from "../lib/store";
 
 export default defineTool({
   description:
@@ -8,7 +8,7 @@ export default defineTool({
     "vocabulary, practice streak, last session, today's challenge and the current weekly plan. " +
     "Use it at the start of a session, or when planning what to practice.",
   inputSchema: z.object({}),
-  async execute() {
-    return progressSummary(await readData());
+  async execute(_input, ctx) {
+    return progressSummary(await readData(learnerOf(ctx)));
   },
 });

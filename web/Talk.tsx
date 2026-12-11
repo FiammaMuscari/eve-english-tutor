@@ -21,6 +21,7 @@ import {
   type VoiceStatus,
   type WordScore,
 } from "./voice";
+import { learnerId } from "./learner";
 import { LOCAL_PHRASES, PRACTICE_INTROS } from "./lines";
 import { nextClockRuns, SILENCE_CLOSE_MS, turnPause, voiceGate } from "./turn";
 import { compare, grade, isEcho, norm, PASS, phraseWords, type Attempt } from "./practice";
@@ -866,7 +867,7 @@ export function Talk({ active = true }: { active?: boolean }) {
     const s = session.current;
     session.current = null;
     if (!s?.turns) return;
-    const body = JSON.stringify(s);
+    const body = JSON.stringify({ ...s, learner: learnerId }); // a beacon can't carry the id as a header
     const url = "/eve/v1/flamingo/session-end";
     // Closing the page: a beacon outlives it. Otherwise a plain (keepalive) request.
     if (closing && navigator.sendBeacon?.(url, new Blob([body], { type: "application/json" }))) return;

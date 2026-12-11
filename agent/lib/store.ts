@@ -236,7 +236,41 @@ export function dataDir() {
   return path.resolve(process.cwd(), ".data");
 }
 
-const dataFile = () => path.join(dataDir(), "flamingo.json");
+/**
+ * Every visitor has their own progress. The app gives each device a random id and sends it with
+ * every request (web/learner.ts); the eve channel turns it into the session's caller
+ * (agent/channels/eve.ts), so tools, hooks and instructions know whose progress to read. There is
+ * no sign-in: the id is a key only that device holds. Callers without one (schedules, the eve
+ * TUI, an old cached page) share the "guest" progress, which holds nothing personal of anyone's.
+ */
+export const GUEST = "guest";
+export const LEARNER_HEADER = "x-flamingo-learner";
+const DEVICE = "dev_";
+
+/** A learner id safe to use in a file name; anything else is the guest. */
+export function learnerKey(id?: string | null) {
+  const key = (id ?? "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
+  return key.length >= 16 && key === id ? key : GUEST;
+}
+
+/** The session's caller for a device (see agent/channels/eve.ts). */
+export function deviceAuth(learner: string) {
+  return { attributes: {}, authenticator: "device", principalId: `${DEVICE}${learner}`, principalType: "user" as const };
+}
+
+type Caller = { principalId?: string | null } | null | undefined;
+/** Whose progress this is: from a request of the app, or from the session an eve tool, hook or instruction runs in. */
+export function learnerOf(source: Request | { session?: { auth?: { initiator?: Caller; current?: Caller } | null } } | null | undefined) {
+  if (!source) return GUEST;
+  if (typeof (source as Request).headers?.get === "function") return learnerKey((source as Request).headers.get(LEARNER_HEADER));
+  const auth = (source as { session?: { auth?: { initiator?: Caller; current?: Caller } | null } }).session?.auth;
+  const id = [auth?.initiator?.principalId, auth?.current?.principalId].find((p) => p?.startsWith(DEVICE));
+  return id ? learnerKey(id.slice(DEVICE.length)) : GUEST;
+}
+
+/** No learner: the single file from before visitors had their own (tests and old data only). */
+const dataFile = (learner?: string) =>
+  learner === undefined ? path.join(dataDir(), "flamingo.json") : path.join(dataDir(), "learners", `${learnerKey(learner)}.json`);
 
 /**
  * On Vercel, the progress lives in one private Vercel Blob when a store is connected (durable,
@@ -245,6 +279,7 @@ const dataFile = () => path.join(dataDir(), "flamingo.json");
  * (FLAMINGO_STORAGE=blob opts in).
  */
 export const BLOB_PATH = "flamingo/progress.json";
+const blobPath = (learner?: string) => (learner === undefined ? BLOB_PATH : `flamingo/learners/${learnerKey(learner)}.json`);
 export function usesBlob() {
   if (process.env.FLAMINGO_DATA_DIR) return false;
   if (!process.env.VERCEL && process.env.FLAMINGO_STORAGE !== "blob") return false;
@@ -253,16 +288,16 @@ export function usesBlob() {
 
 type Stored = { data: FlamingoData; etag?: string };
 
-async function readStored(): Promise<Stored> {
+async function readStored(learner?: string): Promise<Stored> {
   if (!usesBlob()) {
     try {
-      return { data: { ...empty(), ...JSON.parse(await readFile(dataFile(), "utf8")) } };
+      return { data: { ...empty(), ...JSON.parse(await readFile(dataFile(learner), "utf8")) } };
     } catch {
       return { data: empty() };
     }
   }
   const { get } = await import("@vercel/blob");
-  const found = await get(BLOB_PATH, { access: "private", useCache: false });
+  const found = await get(blobPath(learner), { access: "private", useCache: false });
   if (!found || found.statusCode !== 200) return { data: empty() };
   const text = await new Response(found.stream).text();
   // GET answers with a weak ETag (W/"…") but put's ifMatch compares the strong one: with the
@@ -271,17 +306,18 @@ async function readStored(): Promise<Stored> {
 }
 
 /** Writes only if nobody else wrote since we read (ETag); false means "read again and retry". */
-async function writeStored(data: FlamingoData, etag?: string): Promise<boolean> {
+async function writeStored(data: FlamingoData, etag?: string, learner?: string): Promise<boolean> {
   if (!usesBlob()) {
-    await mkdir(dataDir(), { recursive: true });
-    const tmp = `${dataFile()}.${randomUUID()}.tmp`;
+    const file = dataFile(learner);
+    await mkdir(path.dirname(file), { recursive: true });
+    const tmp = `${file}.${randomUUID()}.tmp`;
     await writeFile(tmp, JSON.stringify(data, null, 2));
-    await rename(tmp, dataFile());
+    await rename(tmp, file);
     return true;
   }
   const { put, BlobPreconditionFailedError } = await import("@vercel/blob");
   try {
-    await put(BLOB_PATH, JSON.stringify(data), {
+    await put(blobPath(learner), JSON.stringify(data), {
       access: "private",
       contentType: "application/json",
       addRandomSuffix: false,
@@ -296,9 +332,9 @@ async function writeStored(data: FlamingoData, etag?: string): Promise<boolean> 
   }
 }
 
-export async function readData(): Promise<FlamingoData> {
+export async function readData(learner?: string): Promise<FlamingoData> {
   try {
-    return (await readStored()).data;
+    return (await readStored(learner)).data;
   } catch (err) {
     console.warn("[flamingo] couldn't read progress", err);
     return empty();
@@ -311,12 +347,12 @@ let queue: Promise<unknown> = Promise.resolve();
  * Serializes writes in this instance, and retries when another instance changed the data in
  * between (Blob ETags), so concurrent turns never overwrite each other.
  */
-export function updateData<T>(fn: (data: FlamingoData) => T): Promise<T> {
+export function updateData<T>(fn: (data: FlamingoData) => T, learner?: string): Promise<T> {
   const run = queue.then(async () => {
     for (let attempt = 1; ; attempt++) {
-      const { data, etag } = await readStored();
+      const { data, etag } = await readStored(learner);
       const result = fn(data);
-      if (await writeStored(data, etag)) return result;
+      if (await writeStored(data, etag, learner)) return result;
       if (attempt >= 6) throw new Error("Progress changed too often in a row; not saved.");
       await new Promise((r) => setTimeout(r, 50 * attempt + Math.random() * 100));
     }

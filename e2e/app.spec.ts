@@ -220,6 +220,23 @@ test("Pronunciar: Flamingo speaks first (a short line, then the phrase), then th
   await expect(page.locator(".orb-wait")).toHaveCount(0);
 });
 
+test("every request carries this device's own learner id, the same one after a reload", async ({ page }) => {
+  await mockApi(page);
+  await quiet(page);
+  const ids = new Set<string>();
+  page.on("request", (r) => {
+    if (new URL(r.url()).pathname.startsWith("/eve/v1/")) ids.add(r.headers()["x-flamingo-learner"] ?? "(none)");
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Mi progreso" }).click();
+  await expect(page.getByText("Inglés B1")).toBeVisible();
+  await page.reload();
+  await page.getByRole("button", { name: "Mi progreso" }).click();
+  await expect(page.getByText("Inglés B1")).toBeVisible();
+  expect([...ids]).toHaveLength(1);
+  expect([...ids][0]).toMatch(/^[A-Za-z0-9-]{16,64}$/);
+});
+
 test("Pronunciar never hangs: with the server down it starts with one of the app's own phrases", async ({ page }) => {
   await mockApi(page);
   await fakeSpeaker(page);

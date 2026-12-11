@@ -2,7 +2,7 @@ import { defineHook } from "eve/hooks";
 import { deliveries, parts } from "eve/events";
 import { analyzeTurn } from "../lib/analyze";
 import { isNext, isStart, parseClarity, parseUnclear, stripNotes } from "../lib/markers";
-import { cleanVocab, learnAbout, markPracticed, newId, recordSpeech, recordVocabUse, updateData } from "../lib/store";
+import { learnerOf, cleanVocab, learnAbout, markPracticed, newId, recordSpeech, recordVocabUse, updateData } from "../lib/store";
 import type { SpeechSample } from "../lib/proficiency";
 
 /**
@@ -18,6 +18,7 @@ export default defineHook({
     async "turn.settled"(event, ctx) {
       if (event.data.outcome !== "completed") return;
       const turnId = event.data.turnId;
+      const who = learnerOf(ctx); // this session's visitor: their progress, nobody else's
 
       const raw = deliveries(ctx.view, { turnId })
         .flatMap((d) => d.parts ?? [])
@@ -38,7 +39,7 @@ export default defineHook({
         if (tutor)
           await updateData((data) => {
             data.greetings = [...data.greetings, tutor].slice(-15);
-          });
+          }, who);
         return;
       }
 
@@ -57,7 +58,7 @@ export default defineHook({
         data.turns += 1;
         recordSpeech(data, clarity, unclear.map((u) => u.word), at, said);
         if (english) recordVocabUse(data, learner, at);
-      });
+      }, who);
       // Pronunciation attempts repeat a given phrase, and tiny replies ("yes", "okay") have no
       // grammar to check: skip the model call so the local model stays free for the next reply.
       if (!learner || /target "/.test(raw) || learner.split(/\s+/).length < 3) return;
@@ -87,13 +88,13 @@ export default defineHook({
           for (const f of analysis.facts) if (!facts.has(f.toLowerCase())) data.profile.push(f);
           data.profile = data.profile.slice(-30);
           learnAbout(data, analysis);
-        });
+        }, who);
         console.info(
           `[flamingo] tracked ${analysis.mistakes.length} mistake(s), ${analysis.vocab.length} expression(s), ${unclear.length} unclear word(s)`,
         );
       } catch (err) {
         console.warn("[flamingo] progress analysis failed", err);
-        await updateData((data) => addSample(data, { at, text: learner })).catch(() => {});
+        await updateData((data) => addSample(data, { at, text: learner }), who).catch(() => {});
       }
     },
   },
