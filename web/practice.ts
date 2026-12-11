@@ -367,5 +367,7 @@ export function compare(target: string, heard: Heard, lang: "en" | "es" = "en"):
 export function isEcho(said: string, heard: string) {
   const mine = new Set(said.split(/\s+/).map(norm).filter(Boolean));
   const words = heard.split(/\s+/).map(norm).filter(Boolean);
-  return words.length >= 5 && words.filter((w) => mine.has(w)).length / words.length >= 0.8;
+  // A learner repeating the phrase Flamingo just taught ("En español se dice: … ¡Inténtalo!") says
+  // a small part of its line, word for word: that's practice, not an echo. An echo covers most of it.
+  return words.length >= 5 && words.filter((w) => mine.has(w)).length / words.length >= 0.8 && words.length >= mine.size * 0.6;
 }

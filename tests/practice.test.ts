@@ -77,6 +77,8 @@ describe("isEcho: the mic picking up Flamingo's own voice", () => {
     expect(isEcho(said, "I had eggs and coffee this morning")).toBe(false);
     expect(isEcho(said, "breakfast")).toBe(false); // too short to judge
     expect(isEcho(said, "for breakfast I had toast")).toBe(false);
+    // Repeating the phrase Flamingo taught, inside a longer line, is practice.
+    expect(isEcho("¡Muy bien! En español se dice: hoy estoy muy cansado porque trabajé mucho. ¡Inténtalo!", "hoy estoy muy cansado porque trabajé mucho")).toBe(false);
   });
 });
 

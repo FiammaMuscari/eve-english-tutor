@@ -1100,6 +1100,10 @@ export function Talk({ active = true }: { active?: boolean }) {
     void say(word);
   }
 
+  /** When the server's ear last failed: for five minutes after, practice uses the phone's recognizer. */
+  const cloudEarDownAt = useRef(0);
+  const cloudEarResting = () => Date.now() - cloudEarDownAt.current < 5 * 60_000;
+
   async function toggleMic() {
     setError(null);
     audioContext();
@@ -1122,7 +1126,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           // phone's own recognizer guesses other words with a learner's accent and misses the
           // first ones while it starts.
           // Practice: the server's model judges each word (Duolingo-style) wherever it's available.
-          practice && voice.sttCloud
+          practice && voice.sttCloud && !cloudEarResting()
             ? "whisper"
             : practice && literalState().status === "ready"
               ? "literal"
@@ -1194,7 +1198,16 @@ export function Talk({ active = true }: { active?: boolean }) {
       }
       await send(withNotes(heard, attempt));
     } catch (err) {
-      setError(String((err as Error).message ?? err));
+      // The server's ear didn't answer (the free model is overloaded): practice goes on with the
+      // phone's own recognizer for a while, and the mic opens again so the learner just repeats.
+      if (practice && voice.sttCloud && !cloudEarResting()) {
+        cloudEarDownAt.current = Date.now();
+        setNote(tr("El oído preciso está ocupado: sigo con el del teléfono. Dila otra vez."));
+        void (async () => {
+          await new Promise((r) => setTimeout(r, 400));
+          if (myRound === round.current && !listeningRef.current && !starting.current) await toggleMic();
+        })();
+      } else setError(String((err as Error).message ?? err));
     } finally {
       setTranscribing(false);
       setLive("");
