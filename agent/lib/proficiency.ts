@@ -32,6 +32,13 @@ export const WINDOW = 40;
 /** Below this the level is "still measuring". */
 export const MIN_SAMPLES = 4;
 export const MIN_WORDS = 40;
+/**
+ * A first, provisional level comes much sooner: one real sentence is enough to place someone
+ * roughly, and seeing "still measuring" every time they open their progress is no answer at all.
+ * It is marked provisional until MIN_SAMPLES and MIN_WORDS are reached.
+ */
+export const EARLY_SAMPLES = 1;
+export const EARLY_WORDS = 6;
 
 export const words = (text: string) =>
   text
@@ -110,8 +117,10 @@ export interface LevelEstimate {
   confidence: "baja" | "media" | "alta" | null;
   samples: number;
   words: number;
-  /** What's still needed before a first estimate (for "still measuring"). */
+  /** What's still needed before the estimate stops being provisional. */
   needs: { samples: number; words: number };
+  /** True while it rests on very little speech (under MIN_SAMPLES or MIN_WORDS). */
+  provisional?: boolean;
   signals: Signal[];
 }
 
@@ -126,7 +135,9 @@ export function estimateLevel(all: SpeechSample[], sessionJudgments: Cefr[] = []
     words: Math.max(0, MIN_WORDS - tokens.length),
   };
   const base = { samples: samples.length, words: tokens.length, needs };
-  if (needs.samples || needs.words) return { ...base, cefr: null, score: null, confidence: null, signals: [] };
+  if (samples.length < EARLY_SAMPLES || tokens.length < EARLY_WORDS)
+    return { ...base, cefr: null, score: null, confidence: null, signals: [] };
+  const provisional = Boolean(needs.samples || needs.words);
 
   const perTurn = tokens.length / samples.length;
   const variety = mattr(tokens);
@@ -193,6 +204,7 @@ export function estimateLevel(all: SpeechSample[], sessionJudgments: Cefr[] = []
     cefr: CEFR[Math.round(score)]!,
     score,
     confidence: samples.length >= 25 ? "alta" : samples.length >= 10 ? "media" : "baja",
+    provisional,
     signals,
   };
 }

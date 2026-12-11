@@ -25,11 +25,21 @@ const ADVANCED = say([
 ]);
 
 describe("proficiency", () => {
-  it("waits for enough English before guessing", () => {
+  it("says nothing before the first real sentence", () => {
+    for (const little of [[], ["Yes."], ["Okay, thanks."]]) expect(estimateLevel(say(little)).cefr).toBeNull();
+  });
+
+  it("gives a provisional level from very little, and says what's left to firm it up", () => {
     const e = estimateLevel(say(["I like pizza.", "Yes, I do."]));
-    expect(e.cefr).toBeNull();
+    expect(["A1", "A2"]).toContain(e.cefr);
+    expect(e.provisional).toBe(true);
+    expect(e.confidence).toBe("baja");
     expect(e.needs.samples).toBe(2);
     expect(e.needs.words).toBeGreaterThan(0);
+  });
+
+  it("is no longer provisional with four sentences and forty words", () => {
+    expect(estimateLevel(BEGINNER).provisional).toBe(false);
   });
 
   it("tells a beginner from an advanced speaker", () => {

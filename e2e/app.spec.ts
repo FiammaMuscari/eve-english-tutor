@@ -581,11 +581,13 @@ test.describe("progress", () => {
     await expect(page.getByText(/Cuéntale a qué te dedicas/)).toBeVisible();
   });
 
-  test("says how much more to speak before measuring", async ({ page }) => {
+  test("never says \"measuring\": a new learner sees how to get their level, then a provisional one", async ({ page }) => {
     await mockApi(page, NEW_LEARNER);
     await page.goto("/");
     await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.getByText(/Midiendo tu inglés: habla 3 frases más/)).toBeVisible();
+    await expect(page.locator(".hero-level")).toHaveText("Tu inglés");
+    await expect(page.getByText(/Tu nivel aparece con tu primera frase/)).toBeVisible();
+    await expect(page.getByText(/midiendo/i)).toHaveCount(0);
     await expect(page.locator(".ladder li")).toHaveCount(6);
     await expect(page.locator(".ladder li.here")).toHaveCount(0);
   });
@@ -614,7 +616,7 @@ test.describe("progress", () => {
     await page.clock.install();
     await page.goto("/");
     await page.getByRole("button", { name: "Mi progreso" }).click();
-    await expect(page.getByText(/Midiendo tu inglés/)).toBeVisible();
+    await expect(page.getByText(/Tu nivel aparece con tu primera frase/)).toBeVisible();
     progress = MEASURED;
     await page.clock.runFor(9_000);
     await expect(page.getByText("Inglés B1")).toBeVisible();

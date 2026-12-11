@@ -18,6 +18,7 @@ type Progress = {
     confidence: string | null;
     samples: number;
     needs: { samples: number; words: number };
+    provisional?: boolean;
     signals: { key: string; label: string; value: string; score: number }[];
   };
   xp: number;
@@ -166,10 +167,12 @@ export function Dashboard({ active = true }: { active?: boolean }) {
         </div>
         <div className="hero-text">
           <span className="hero-level">
-            {learning === "es" ? "Español" : data.english.cefr ? `Inglés ${data.english.cefr}` : "Inglés: midiendo…"}
+            {learning === "es" ? "Español" : data.english.cefr ? `Inglés ${data.english.cefr}` : "Tu inglés"}
           </span>
           <span className="hero-band">
-            {learning === "es" ? "Learning Spanish" : data.english.cefr ? BAND_NAMES[data.english.cefr] : "Habla en inglés y te digo tu nivel"}
+            {learning === "es" ? "Learning Spanish" : data.english.cefr
+              ? `${BAND_NAMES[data.english.cefr]}${data.english.provisional ? " · provisional" : ""}`
+              : "Di una frase en un chat y verás tu nivel"}
           </span>
           <span className="xp-small">
             Práctica: nivel {data.level}
@@ -372,9 +375,7 @@ function EnglishLevel({ e }: { e: Progress["english"] }) {
     return (
       <>
         <Ladder cefr={null} />
-        <span className="english measuring">
-          Midiendo tu inglés: habla {left} {left === 1 ? "frase más" : "frases más"} en inglés
-        </span>
+        <span className="english measuring">Tu nivel aparece con tu primera frase en Libre, Charla o Trabajo.</span>
       </>
     );
   }
@@ -383,7 +384,7 @@ function EnglishLevel({ e }: { e: Progress["english"] }) {
       <Ladder cefr={e.cefr} />
       <button type="button" className="english" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span>
-          Cómo lo calculo · confianza {e.confidence}
+          Cómo lo calculo · {e.provisional ? "provisional" : `confianza ${e.confidence}`}
           <small> ({e.samples} frases) {open ? "▴" : "▾"}</small>
         </span>
       </button>
