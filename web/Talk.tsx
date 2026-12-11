@@ -1339,18 +1339,19 @@ export function Talk({ active = true }: { active?: boolean }) {
         <LeavesArt className="deco deco-leaves-l" />
         <LeavesArt className="deco deco-leaves-r" />
         <CapybaraArt className="deco deco-capy" />
-        <p className="tap">{learning === "es" ? "Pick a topic and tap Flamingo" : "Elige un tema y haz clic en Flamingo"}</p>
         {/* The swap: learn English (hablas español), or the other way round. Each side keeps its
-            own progress and memory; switching reloads the app clean. */}
+            own progress and memory; switching reloads the app clean. (No flag emoji: Windows shows
+            them as letters.) */}
         <div className="learn-swap" role="group" aria-label="Idioma que quieres aprender">
           <button type="button" aria-pressed={learning === "en"} onClick={() => switchLearning("en")}>
-            🇬🇧 I'm learning English
+            I'm learning English
           </button>
           <span aria-hidden="true">⇄</span>
           <button type="button" aria-pressed={learning === "es"} onClick={() => switchLearning("es")}>
-            🇪🇸 Aprendo español
+            Aprendo español
           </button>
         </div>
+        <p className="tap">{learning === "es" ? "Pick a topic and tap Flamingo" : "Elige un tema y haz clic en Flamingo"}</p>
         <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" hint />
         <div className="topics" aria-label="Temas">
           {TOPICS.map((t) => (
@@ -1367,19 +1368,22 @@ export function Talk({ active = true }: { active?: boolean }) {
             </button>
           ))}
         </div>
-        <button
-          className={`start-settings ${panel === "settings" ? "on" : ""}`}
-          aria-expanded={panel === "settings"}
-          onClick={() => setPanel(panel === "settings" ? "none" : "settings")}
-        >
-          <SlidersIcon /> Sonido y ajustes
-        </button>
-        {install && (
-          <button className="start-settings install" onClick={() => void install()}>
-            📲 Instalar app
+        {/* The secondary actions, as one group under the topics. */}
+        <div className="start-actions">
+          <button
+            className={`start-settings ${panel === "settings" ? "on" : ""}`}
+            aria-expanded={panel === "settings"}
+            onClick={() => setPanel(panel === "settings" ? "none" : "settings")}
+          >
+            <SlidersIcon /> Sonido y ajustes
           </button>
-        )}
-        <Account />
+          {install && (
+            <button className="start-settings install" onClick={() => void install()}>
+              📲 Instalar app
+            </button>
+          )}
+          <Account />
+        </div>
         {panel === "settings" && <div className="scrim" onClick={() => setPanel("none")} aria-hidden="true" />}
         {panel === "settings" && settingsSheet}
       </section>

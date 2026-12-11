@@ -855,3 +855,24 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .learn-swap { display: inline-flex; align-items: center; gap: 4px; padding: 3px; border-radius: 999px; background: var(--panel); border: 1px solid var(--line); color: var(--muted); font-size: 12px; }
 .learn-swap button { border: 0; background: none; color: var(--muted); font-family: var(--font-display); font-weight: 800; font-size: clamp(11.5px, 1.75vh, 13px); padding: 6px 10px; border-radius: 999px; white-space: nowrap; }
 .learn-swap button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+
+/* ---------- Start screen rhythm: four groups, the same steps on every screen ----------
+   1. the language swap, right under the top bar
+   2. the invitation and Flamingo (close: one idea)
+   3. the topics
+   4. settings, install and sign-in, as one small group
+   Gaps between groups are one step (--sp-group); inside a group, half of it. The orb's empty outer
+   ring is taken back with a negative margin, so what you see is what's spaced. */
+.stage.start {
+  --sp-group: clamp(14px, 2.6vh, 26px);
+  gap: 0; padding-top: clamp(6px, 1.4vh, 14px); padding-bottom: clamp(24px, 8vh, 110px);
+}
+.stage.start > .learn-swap { margin: 0 0 var(--sp-group); }
+.stage.start > .tap { margin: 0 0 clamp(-22px, -1.8vh, -10px); }
+.stage.start > .orb { margin: 0 0 clamp(-22px, -1.4vh, -6px); }
+.stage.start > .topics { margin: 0 0 var(--sp-group); }
+.start-actions { display: flex; flex-direction: column; align-items: center; gap: calc(var(--sp-group) / 2); }
+.start-actions .start-settings.install { margin-top: 0; }
+/* The swap always fits: on a narrow phone the labels get smaller, never cut. */
+.learn-swap { max-width: calc(100% - 8px); }
+.learn-swap button { padding: 6px clamp(8px, 2.6vw, 12px); font-size: clamp(11px, 3.2vw, 13px); }
