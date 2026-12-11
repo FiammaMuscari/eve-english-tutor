@@ -944,6 +944,14 @@ export function Talk({ active = true }: { active?: boolean }) {
     }
     const text = practice ? drillRef.current?.phrase : lastFlamingo?.text;
     if (!text || busy || transcribing) return;
+    await hearAgain(text);
+  }
+
+  /**
+   * Hear a line again (the phrase, your own red words, Flamingo's last message): once it's said,
+   * the mic opens by itself, like after any line of Flamingo's. You listened to try again.
+   */
+  async function hearAgain(text: string) {
     const myRound = round.current;
     await say(text);
     if (!passing.current) await autoListen(myRound);
@@ -1262,7 +1270,7 @@ export function Talk({ active = true }: { active?: boolean }) {
             Whisper · en esta PC · revisa la pronunciación
           </option>
           <option value="browser" disabled={!browserSttAvailable()}>
-            Chrome / Edge · texto en vivo
+            Del navegador · texto en vivo
           </option>
         </select>
       </label>
@@ -1355,15 +1363,18 @@ export function Talk({ active = true }: { active?: boolean }) {
       {practice ? (
         <div className="practice" aria-live="polite">
           <span className="practice-label">🎯 Di esta frase en voz alta</span>
-          {/* Its line is always there (empty when there's nothing to say): the phrase never jumps. */}
-          <span className="literal-status">
-            {literal.status === "loading" ? `Preparando el oído preciso… ${Math.round(literal.progress * 100)}%` : "\u00a0"}
-          </span>
+          {/* Computers only (phones don't load the literal ear). Its line is always there, empty
+              when there's nothing to say: the phrase never jumps. */}
+          {!isMobile && (
+            <span className="literal-status">
+              {literal.status === "loading" ? `Preparando el oído preciso… ${Math.round(literal.progress * 100)}%` : "\u00a0"}
+            </span>
+          )}
           {drill ? (
             <span key={drill.phrase} className="phrase fade">
               {drill.meaning && <span className="meaning">{drill.meaning}</span>}
               <Translatable text={drill.phrase} open={showTr} onToggle={setShowTr} />
-              <button className="replay" title="Escuchar la frase" onClick={() => void say(drill.phrase)}>
+              <button className="replay" title="Escuchar la frase" onClick={() => void hearAgain(drill.phrase)}>
                 <SpeakerIcon />
               </button>
             </span>
@@ -1417,7 +1428,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           )
         )}
         {lastFlamingo && mode !== "thinking" && (
-          <button className="replay" title="Escuchar de nuevo" onClick={() => void say(lastFlamingo.text)}>
+          <button className="replay" title="Escuchar de nuevo" onClick={() => void hearAgain(lastFlamingo.text)}>
             <SpeakerIcon />
           </button>
         )}
@@ -1454,7 +1465,7 @@ export function Talk({ active = true }: { active?: boolean }) {
           attemptOnPhrase ? (
             <span key={practiceAttempt!.target + practiceAttempt!.score} className="fade">
               {/* tap any word (the red ones!) to hear the whole phrase again */}
-              <AttemptView attempt={practiceAttempt!} onWord={() => void say(drill!.phrase)} />
+              <AttemptView attempt={practiceAttempt!} onWord={() => void hearAgain(drill!.phrase)} />
               {practiceAttempt!.score < PASS && mode === "idle" && (
                 <span className="hint retry-hint">🔊 Toca a Flamingo para oírla otra vez</span>
               )}
@@ -1468,13 +1479,13 @@ export function Talk({ active = true }: { active?: boolean }) {
               {myAttempt ? (
                 // translations on: what you said, in Spanish, under the colored words (always, like Flamingo's line)
                 <Translatable text={lastMine.text} open={showTr} onToggle={setShowTr}>
-                  <AttemptView attempt={myAttempt} onWord={() => void say(myAttempt.target)} />
+                  <AttemptView attempt={myAttempt} onWord={() => void hearAgain(myAttempt.target)} />
                 </Translatable>
               ) : (
                 <>
                   <Clarity text={lastMine.text} />
                   <Translatable text={lastMine.text} open={showTr} onToggle={setShowTr}>
-                    <LearnerText text={lastMine.text} onWord={() => void say(cleanText(lastMine.text))} />
+                    <LearnerText text={lastMine.text} onWord={() => void hearAgain(cleanText(lastMine.text))} />
                   </Translatable>
                 </>
               )}
@@ -1489,13 +1500,21 @@ export function Talk({ active = true }: { active?: boolean }) {
           <button onClick={() => void retryTurn()}>Reintentar ↻</button>
         </div>
       )}
+      {/* Notes and errors float above the dock: they never push the screen around, and the dock
+          never covers them. */}
+      <div className="toasts">
       {note && (
         <div className="soft-note" role="status" onClick={() => setNote(null)}>
           <span aria-hidden>🦩</span> {note}
         </div>
       )}
-      {error && <div className="error">{error}</div>}
-      {agent.error && <div className="error">{String(agent.error.message ?? agent.error)}</div>}
+      {error && (
+        <div className="error" role="alert" onClick={() => setError(null)}>
+          {error}
+        </div>
+      )}
+      {agent.error && <div className="error" role="alert">{String(agent.error.message ?? agent.error)}</div>}
+      </div>
 
       <div className="dock">
         <button className={`icon t-chat ${panel === "history" ? "on" : ""}`} onClick={() => setPanel(panel === "history" ? "none" : "history")}>

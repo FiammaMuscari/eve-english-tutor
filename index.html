@@ -5,7 +5,10 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <title>Flamingo</title>
     <meta name="description" content="Tutor de inglés gratis y por voz para hispanohablantes." />
-    <meta name="theme-color" content="#f58fb0" />
+    <!-- The browser's own bars (Safari's toolbar, Android's status bar) take the page's color in
+         each mode: a pink bar over a dark page looked like a mistake. -->
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#fbf6f3" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#171214" />
     <meta name="color-scheme" content="light dark" />
     <link rel="icon" href="/icon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />

@@ -79,7 +79,8 @@ main { flex: 1; display: flex; flex-direction: column; }
 /* ---------- Talk stage ---------- */
 .stage {
   position: relative; flex: 1; display: flex; flex-direction: column; align-items: center;
-  justify-content: space-between; gap: 14px; padding: 8px 0 18px; overflow: hidden; overflow: clip; min-height: calc(100dvh - 70px);
+  justify-content: space-between; gap: 14px; padding: 8px 0 18px; overflow: hidden; overflow: clip;
+  min-height: calc(100vh - 70px); min-height: calc(100dvh - 70px);
 }
 /* Start screen: content sits higher, topics close to Flamingo, and the capybara keeps the floor */
 .stage.start { justify-content: flex-start; gap: 14px; padding-top: 3vh; padding-bottom: 130px; }
@@ -326,23 +327,30 @@ nav .ico { width: 20px; height: 20px; display: block; }
   position: fixed; left: 0; right: 0; margin: 0 auto; z-index: 30;
   bottom: calc(136px + env(safe-area-inset-bottom));
   width: min(488px, calc(100% - 24px));
+  max-height: calc(100vh - 232px - env(safe-area-inset-bottom));
   max-height: calc(100dvh - 232px - env(safe-area-inset-bottom)); overflow-y: auto; overscroll-behavior: contain;
   box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.5);
 }
-.stage.start > .sheet { bottom: calc(16px + env(safe-area-inset-bottom)); max-height: calc(100dvh - 96px); }
+.stage.start > .sheet { bottom: calc(16px + env(safe-area-inset-bottom)); max-height: calc(100vh - 96px); max-height: calc(100dvh - 96px); }
 /* A tap outside closes the panel. The dock stays above it, bright and usable. */
 .stage > .scrim { position: fixed; inset: 0; z-index: 15; background: rgba(0, 0, 0, 0.3); animation: fadein 0.15s ease; }
 .sheet input { flex: 1; border: 0; background: none; color: var(--ink); font: inherit; font-size: 16px; outline: none; }
 form.sheet { display: flex; gap: 8px; align-items: center; }
 .send { border: 0; background: var(--accent); color: #fff; border-radius: 50%; width: 38px; height: 38px; }
-.history { max-height: 38dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+.history { max-height: 38vh; max-height: 38dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
 .bubble { max-width: 88%; padding: 9px 13px; border-radius: 16px; line-height: 1.45; font-size: 15px; }
 .bubble.user { align-self: flex-end; background: var(--user); color: #fff; border-bottom-right-radius: 4px; }
 .bubble.user .tr-toggle { color: #fff; }
 .bubble.assistant { align-self: flex-start; background: var(--accent-soft); border-bottom-left-radius: 4px; }
 .settings { display: flex; flex-direction: column; gap: 10px; color: var(--muted); font-size: 14px; }
 .settings label { display: flex; gap: 8px; align-items: center; }
-.settings select { flex: 1; font: inherit; color: var(--ink); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 8px; }
+/* The same list box in every browser and in both modes (Safari drew its own gray one in dark mode). */
+.settings select {
+  flex: 1; min-width: 0; font: inherit; color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
+  padding: 9px 34px 9px 12px; -webkit-appearance: none; appearance: none; text-overflow: ellipsis;
+  background: var(--bg) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23a8949b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat right 12px center / 12px 8px;
+}
+.settings input[type="checkbox"] { accent-color: var(--accent); }
 .toggle input { accent-color: var(--accent); width: 18px; height: 18px; flex: none; }
 .settings-title { margin: 4px 0 -2px; font-size: 13px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); }
 .settings-title ~ .settings-title { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
@@ -377,6 +385,7 @@ mark.unclear { background: none; color: inherit; text-decoration: underline wavy
 @keyframes blink { 50% { opacity: 1; } }
 
 .error { width: 100%; background: #fbe4dc; color: #7a2a1f; border-radius: 12px; padding: 8px 12px; font-size: 14px; text-align: center; }
+@media (prefers-color-scheme: dark) { .error { background: #3a1d1b; color: #ffb4a8; box-shadow: inset 0 0 0 1px #6b2f2a; } }
 .soft-note {
   align-self: center; display: inline-flex; align-items: center; gap: 6px;
   padding: 7px 14px; border-radius: 999px; font-size: 14px; color: var(--ink, inherit);
@@ -695,3 +704,51 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .heard-literal i { font-style: normal; color: var(--ink); }
 .confusion { display: block; margin-top: 6px; font-size: 13.5px; line-height: 1.35; color: var(--ink); }
 .literal-status { display: block; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+/* ---------- Every screen: sizes follow the viewport, nothing hidden ---------- */
+/* Flamingo's size comes from the HEIGHT left on screen, not only from the width: on a short phone
+   (or with the browser's bars showing) it gets smaller instead of pushing the hint, a note or
+   the buttons out of sight. The numbers are what everything else on that screen needs. */
+.stage .orb { width: clamp(96px, calc(100vh - 470px), min(64vw, 300px)); width: clamp(96px, calc(100dvh - 470px), min(64vw, 300px)); }
+/* Computers show one more line (the literal ear's status) and what it heard under your attempt. */
+@media (pointer: fine) {
+  .stage:not(.start) .orb { width: clamp(96px, calc(100vh - 510px), 300px); width: clamp(96px, calc(100dvh - 510px), 300px); }
+}
+.stage.start .orb { width: clamp(120px, calc(100vh - 430px), min(68vw, 300px)); width: clamp(120px, calc(100dvh - 430px), min(68vw, 300px)); }
+.stage { gap: clamp(6px, 1.6vh, 14px); }
+.stage.start { gap: clamp(8px, 1.8vh, 14px); padding-bottom: clamp(20px, 9vh, 130px); }
+.stage.start .orb { margin-bottom: clamp(-30px, -3vh, -12px); }
+.tap { text-align: center; font-size: clamp(15px, 2.7vh, 18px); padding: 0 8px; }
+.topics { gap: clamp(8px, 1.6vh, 12px); }
+.topic { padding: clamp(7px, 1.5vh, 12px) 4px clamp(6px, 1.3vh, 10px); }
+.topic-emoji { font-size: clamp(22px, 4.2vh, 30px); }
+/* The practice block and the lines around Flamingo: tighter on short screens. */
+.practice { gap: clamp(5px, 1.3vh, 10px); min-height: 0; }
+.phrase { font-size: clamp(19px, 3.5vh, 24px); padding: clamp(8px, 1.6vh, 12px) 18px; }
+.attempt { font-size: clamp(17px, 3vh, 20px); }
+.my-line { min-height: 2.6em; }
+.flamingo-line { font-size: clamp(17px, 3.3vh, 22px); }
+.flamingo-line.long { font-size: clamp(15px, 2.7vh, 18px); }
+.flamingo-line.longer { font-size: clamp(14px, 2.4vh, 16px); }
+/* Room for the dock AND the mic that sticks out above it: the last line always scrolls clear. */
+.stage:not(.start) { padding-bottom: calc(140px + env(safe-area-inset-bottom)); }
+
+/* Notes and errors: a toast at the top of the screen. In the page's flow they sat under the dock
+   (hidden) and moved everything when they came and went; above the dock they would cover the
+   line you're reading and its "De nuevo" button. */
+.stage > .toasts {
+  position: fixed; left: 0; right: 0; margin: 0 auto; z-index: 22; pointer-events: none;
+  top: calc(62px + env(safe-area-inset-top)); width: min(460px, calc(100% - 32px));
+  display: flex; flex-direction: column; align-items: center; gap: 6px;
+}
+.toasts > * { pointer-events: auto; box-shadow: 0 10px 30px -12px rgba(0, 0, 0, 0.45); animation: fadein 0.2s ease; }
+.toasts .soft-note { background: var(--panel); box-shadow: inset 0 0 0 1px rgba(var(--accent-rgb), 0.3), 0 10px 30px -12px rgba(0, 0, 0, 0.45); }
+.toasts:empty { display: none; }
+
+/* Browsers without color-mix() (iPhones before iOS 16.2): plain colors instead of no color at all,
+   so tinted buttons keep their border and chips their background. */
+@supports not (color: color-mix(in srgb, red, blue)) {
+  .icon .ico, .topic { border-color: var(--tint-ink); box-shadow: 0 4px 0 rgba(0, 0, 0, 0.18); }
+  .word-chip, .about-chip, .orb-wait { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
+  .voice-prep-bar { background: var(--line); }
+}

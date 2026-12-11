@@ -89,9 +89,80 @@ test("a miss keeps the screen still, and tapping the red words says the whole ph
   await red.click();
   await expect.poll(() => plays(page)).toBeGreaterThan(before); // Flamingo says it again
   await expect(page.locator(".sheet")).toHaveCount(0);
+  // You listened to try again: the mic opens by itself once Flamingo has said it.
+  await expect(page.locator("button.mic.on")).toBeVisible({ timeout: 10_000 });
   const sent = sessions.filter((u) => !/prewarm/.test(u));
   expect(sent.length, "a miss in practice never goes to the model").toBeLessThanOrEqual(1);
 });
+
+test("the phrase's own speaker button also opens the mic after saying it", async ({ page }) => {
+  await mockApi(page);
+  await fakeSpeaker(page);
+  await fakeMic(page, "Good night"); // a miss: the phrase stays
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await expect(page.locator(".attempt .w.bad")).toHaveText("morning", { timeout: 15_000 });
+  await expect(page.locator("button.mic.on")).toHaveCount(0);
+  const before = await plays(page);
+  await page.getByRole("button", { name: "Escuchar la frase" }).click();
+  await expect.poll(() => plays(page)).toBeGreaterThan(before);
+  await expect(page.locator("button.mic.on")).toBeVisible({ timeout: 10_000 });
+});
+
+for (const scheme of ["light", "dark"] as const)
+  test(`everything fits the screen and nothing is covered (${scheme})`, async ({ page }) => {
+    await page.emulateMedia({ colorScheme: scheme });
+    await mockApi(page);
+    await quiet(page);
+    await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
+    await fakeMic(page, "Good night");
+    await page.goto("/");
+    const screen = page.viewportSize()!;
+    const inside = async (locator: ReturnType<typeof page.locator>, what: string) => {
+      const box = (await locator.boundingBox())!;
+      expect(box, what).toBeTruthy();
+      expect(box.x, `${what}: left edge`).toBeGreaterThanOrEqual(-1);
+      expect(box.y, `${what}: top edge`).toBeGreaterThanOrEqual(-1);
+      expect(box.x + box.width, `${what}: right edge`).toBeLessThanOrEqual(screen.width + 1);
+      expect(box.y + box.height, `${what}: bottom edge`).toBeLessThanOrEqual(screen.height + 1);
+      return box;
+    };
+    // Start screen: Flamingo, the four topics and the settings button, all on screen without scrolling.
+    await inside(page.getByRole("button", { name: "Start talking with Flamingo" }), "Flamingo");
+    for (const topic of await page.locator(".topics .topic").all()) await inside(topic, "a topic");
+    await inside(page.getByRole("button", { name: "Sonido y ajustes" }), "the settings button");
+
+    // Practice, after a miss (the fullest this screen gets): phrase, Flamingo, your line and the dock.
+    await page.getByText("Pronunciar", { exact: true }).click();
+    await page.getByRole("button", { name: /Flamingo/ }).first().click();
+    await expect(page.locator(".phrase").first()).toBeVisible();
+    await page.locator("button.mic").click();
+    await expect(page.locator(".my-line")).toContainText("Good night"); // heard: now stop and score it
+    await page.locator("button.mic").click();
+    await expect(page.locator(".attempt .w.bad")).toBeVisible({ timeout: 15_000 });
+    const phrase = await inside(page.locator(".practice .phrase"), "the phrase");
+    const orb = await inside(page.locator(".orb"), "Flamingo");
+    const line = await inside(page.locator(".my-line"), "your line");
+    const dock = await inside(page.locator(".dock"), "the dock");
+    for (const button of await page.locator(".dock button").all()) await inside(button, "a dock button");
+    expect(orb.width, "Flamingo is still a comfortable tap").toBeGreaterThanOrEqual(90);
+    expect(phrase.y + phrase.height, "the phrase ends above Flamingo").toBeLessThanOrEqual(orb.y + 12);
+    expect(orb.y + orb.height, "Flamingo ends above your line").toBeLessThanOrEqual(line.y + 12);
+    expect(line.y + line.height, "your line ends above the dock").toBeLessThanOrEqual(dock.y + 4);
+    // An error is a toast: on screen, never under the dock.
+    const toast = page.locator(".toasts > *").first();
+    if (await toast.count()) {
+      const box = await inside(toast, "the toast");
+      expect(box.y + box.height).toBeLessThanOrEqual(dock.y);
+      if (scheme === "dark") {
+        // Dark mode: a dark box with light text, not the light-mode pink one.
+        const bg = await toast.evaluate((el) => getComputedStyle(el).backgroundColor);
+        const [r, g, b] = bg.match(/[\d.]+/g)!.map(Number);
+        expect(r! + g! + b!, `toast background ${bg}`).toBeLessThan(330);
+      }
+    }
+  });
 
 test("a word that came out as another one gets a tip about that sound", async ({ page }) => {
   await mockApi(page);
