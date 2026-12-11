@@ -566,6 +566,8 @@ export function Talk({ active = true }: { active?: boolean }) {
   const lastMine = lastUser && NEXT_RE.test(lastUser.text) ? undefined : [...messages].reverse().find((m) => m.role === "user");
   // Pronunciation practice: the app picks each phrase; in chat, Flamingo may ask with Say: "…".
   const practice = sessionTopic === "pronunciation";
+  const practiceRef = useRef(practice);
+  practiceRef.current = practice;
   // Practice listens with the literal ear once it's on this device (literal.ts). Computers only:
   // on a phone its 110 MB download and its model on the main thread froze the screen right when
   // practice starts (Flamingo's first line came late or never), and reading a phrase took many
@@ -926,6 +928,9 @@ export function Talk({ active = true }: { active?: boolean }) {
 
   /** Hands-free: once Flamingo has spoken, open the mic again so the practice never stops. */
   async function autoListen(myRound: number) {
+    // Only in Pronunciar, where you repeat a phrase you can see. In a chat you have to think of
+    // an answer first: the mic waits for your tap, so nothing records (or times out) while you do.
+    if (!practiceRef.current) return;
     if (!handsFreeRef.current || document.hidden || myRound !== round.current || listeningRef.current || starting.current)
       return;
     await new Promise((r) => setTimeout(r, MIC_GAP_MS));
@@ -1277,7 +1282,7 @@ export function Talk({ active = true }: { active?: boolean }) {
       </label>
       <label className="toggle">
         <input type="checkbox" checked={handsFree} onChange={(e) => setHandsFree(e.target.checked)} />
-        Manos libres: el micrófono se abre solo y envía cuando dejas de hablar
+        Manos libres: envía cuando dejas de hablar (en Pronunciar, el micrófono también se abre solo)
       </label>
       <label className="toggle">
         <input type="checkbox" checked={review} onChange={(e) => setReview(e.target.checked)} />
@@ -1474,6 +1479,9 @@ export function Talk({ active = true }: { active?: boolean }) {
           ) : (
             <span className="hint">Toca el micrófono y dila 🎤</span>
           )
+        ) : !lastMine ? (
+          // Your first turn in a chat: the mic is yours when you're ready.
+          mode === "idle" && lastFlamingo && <span className="hint">Toca el micrófono para responder 🎤</span>
         ) : (
           lastMine && (
             <span key={lastMine.id} className="fade">
