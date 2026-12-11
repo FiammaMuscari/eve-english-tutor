@@ -154,6 +154,8 @@ export function withFallbacks(
   models: LanguageModelV4[],
   firstWordMs = FIRST_WORD_MS,
   wholeAnswerMs = WHOLE_ANSWER_MS,
+  /** Slow answers don't mark a model busy (audio calls are slower by nature: the chat must not suffer). */
+  slowIsNormal = false,
 ): LanguageModelV4 {
   const [first, ...rest] = models;
   if (!first || rest.length === 0) return first!;
@@ -166,7 +168,7 @@ export function withFallbacks(
       } catch (error) {
         lastError = error;
         if (!worthAnotherModel(error)) throw error;
-        markBusy(model.modelId);
+        if (!(slowIsNormal && (error as { name?: string }).name === "SlowModelError")) markBusy(model.modelId);
         const e = error as { statusCode?: number; message?: string };
         console.warn(`[flamingo] ${model.modelId} failed (${e.statusCode ?? "no status"}: ${String(e.message).slice(0, 160)}); trying the next model`);
       }
@@ -228,6 +230,18 @@ export function quickCall(maxOutputTokens: number, timeoutMs = 25_000, signal?: 
     abortSignal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     providerOptions: providerOptions(),
   };
+}
+
+/**
+ * The model that listens to recordings (pronunciation practice). Audio takes longer than text, so
+ * each model gets more time, fewer of them are tried, and a slow one isn't marked busy for the chat.
+ */
+export function listeningModel() {
+  if (provider() !== "gemini") return flamingoModel().model;
+  const google = createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY });
+  const ids = [process.env.GEMINI_MODEL ?? GEMINI_MODEL, ...GEMINI_FALLBACKS];
+  const unique = ids.filter((id, i) => ids.indexOf(id) === i).slice(0, 3);
+  return withFallbacks(unique.map((id) => google(id)), FIRST_WORD_MS, 7_000, true);
 }
 
 export function flamingoModel() {

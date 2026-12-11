@@ -1121,10 +1121,11 @@ export function Talk({ active = true }: { active?: boolean }) {
           // Practice on a phone: record the phrase and let the server's model listen to it. The
           // phone's own recognizer guesses other words with a learner's accent and misses the
           // first ones while it starts.
-          practice && literalState().status === "ready"
-            ? "literal"
-            : practice && isMobile && voice.sttCloud
-              ? "whisper"
+          // Practice: the server's model judges each word (Duolingo-style) wherever it's available.
+          practice && voice.sttCloud
+            ? "whisper"
+            : practice && literalState().status === "ready"
+              ? "literal"
               : activeEngine,
           (text) => {
             setLive(text);
@@ -1391,7 +1392,9 @@ export function Talk({ active = true }: { active?: boolean }) {
     );
   }
 
-  const myText = mode === "listening" || mode === "transcribing" ? live || "…" : "";
+  // While the attempt is being judged, say so (a few seconds on the server): never a silent "…".
+  const myText =
+    mode === "listening" ? live || "…" : mode === "transcribing" ? live || (practice ? tr("Revisando cómo sonó…") : "…") : "";
   const myAttempt = lastMine ? attempts.get(cleanText(lastMine.text)) : undefined;
   // In practice, show your attempt only while it's about the phrase on screen.
   const attemptOnPhrase =

@@ -10,7 +10,9 @@
 export type ContrastId =
   | "i-ee" | "b-v" | "sh-ch" | "y-j" | "th" | "s-z" | "h" | "e-s" | "ed" | "vowel"
   // Spanish, for English speakers
-  | "es-rr" | "es-ñ" | "es-ll" | "es-stress" | "es-vowel";
+  | "es-rr" | "es-ñ" | "es-ll" | "es-stress" | "es-vowel"
+  // a tip from the listening model, when no sound rule explains the word
+  | "heard";
 
 export type Confusion = {
   /** Which contrast the pair shows. */

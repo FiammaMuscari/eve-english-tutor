@@ -43,6 +43,7 @@ const EN: Record<string, string> = {
   "Toca el micrófono y dila 🎤": "Tap the mic and say it 🎤",
   "Toca el micrófono para responder 🎤": "Tap the mic to answer 🎤",
   "Escuché:": "I heard:",
+  "Revisando cómo sonó…": "Checking how it sounded…",
   "Ver traducción": "Show translation",
   "Ocultar traducción": "Hide translation",
   "No se pudo traducir · reintentar ↻": "Couldn't translate · retry ↻",

@@ -25,3 +25,35 @@ describe("the model as the ear: what its answer says was heard", () => {
     expect(miss.confusions?.[0]).toMatchObject({ target: "ship", heard: "sheep", id: "i-ee" });
   });
 });
+
+describe("Duolingo-style: the listener's verdict for each word becomes its color and tip", () => {
+  const judged = (target: string, verdicts: { verdict: "good" | "unsure" | "bad" | "missing"; heardAs?: string; tip?: string }[], lang: "en" | "es" = "en") =>
+    compare(target, { text: "", assessment: verdicts }, lang);
+
+  it("good is green, unsure amber, bad red, missing crossed out", () => {
+    const a = judged("The ship is big.", [{ verdict: "good" }, { verdict: "bad", heardAs: "sheep" }, { verdict: "unsure", tip: "más corta" }, { verdict: "missing" }]);
+    expect(a.marks).toEqual([0.95, 0.3, 0.62, null]);
+    expect(a.score).toBeCloseTo((0.95 + 0.3 + 0.62) / 4);
+  });
+
+  it("a word heard as another gets the sound rule's tip; otherwise the listener's own", () => {
+    const a = judged("The ship is big.", [{ verdict: "good" }, { verdict: "bad", heardAs: "sheep", tip: "x" }, { verdict: "good" }, { verdict: "unsure", tip: "cierra bien la g final." }]);
+    expect(a.confusions?.[0]).toMatchObject({ id: "i-ee", target: "ship" });
+    expect(a.confusions?.[1]).toMatchObject({ id: "heard", tip: "«big»: cierra bien la g final." });
+  });
+
+  it("the worst word's tip comes first", () => {
+    const a = judged("Very well.", [{ verdict: "unsure", tip: "dientes sobre el labio." }, { verdict: "bad", tip: "la l al final." }]);
+    expect(a.confusions?.[0]?.target).toBe("well");
+  });
+
+  it("an answer that doesn't fit the phrase is ignored: the words are matched as before", () => {
+    const a = compare("The ship is big.", { text: "the ship is big", assessment: [{ verdict: "bad" }] });
+    expect(a.marks.every((m) => m !== null)).toBe(true);
+  });
+
+  it("works for Spanish too", () => {
+    const a = judged("Pero el perro no para.", [{ verdict: "good" }, { verdict: "good" }, { verdict: "bad", heardAs: "pero" }, { verdict: "good" }, { verdict: "good" }], "es");
+    expect(a.confusions?.[0]).toMatchObject({ id: "es-rr", target: "perro" });
+  });
+});

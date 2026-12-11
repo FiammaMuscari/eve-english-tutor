@@ -274,9 +274,28 @@ export default defineChannel({
       // phone this hears a learner far better than the phone's own recognizer, which guesses
       // other words and misses the first ones while it starts up.
       if (!(await reachable(`${whisperUrl()}/health`))) {
-        const { transcribeRecording } = await import("../lib/hear");
+        const { assessRecording, transcribeRecording } = await import("../lib/hear");
         const file = form.get("file") as Blob | null;
         if (!file || file.size < 500 || file.size > 4_000_000) return Response.json({ text: "" });
+        // Practice: each word of the phrase judged (Duolingo-style). Falls back to a transcript.
+        const listed = (() => {
+          try {
+            const w = JSON.parse(String(form.get("words") ?? "null")) as unknown;
+            return Array.isArray(w) && w.length && w.length <= 40 ? w.map((x) => String(x).slice(0, 40)) : null;
+          } catch {
+            return null;
+          }
+        })();
+        if (listed) {
+          try {
+            const judged = await assessRecording(new Uint8Array(await file.arrayBuffer()), file.type || "audio/wav", listed, learningOf(request));
+            if (judged) return Response.json({ text: judged.text, language: learningOf(request), assessment: judged.words, unclear: [], words: [] });
+            // An answer that didn't fit the phrase: the plain transcript below.
+          } catch {
+            // No answer in time (the free model is busy): asking again would only double the wait.
+            return new Response("No pude escuchar la grabación. Inténtalo de nuevo.", { status: 503 });
+          }
+        }
         try {
           const target = form.get("target");
           const lang = learningOf(request);

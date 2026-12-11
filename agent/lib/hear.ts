@@ -6,7 +6,7 @@
  *
  * Free like the rest: one short call per attempt, on the same model as the chat.
  */
-import { flamingoModel, quickCall } from "./model";
+import { listeningModel, quickCall } from "./model";
 
 const SYSTEM = [
   "You transcribe a short recording of a Spanish speaker practicing English.",
@@ -62,8 +62,8 @@ export async function transcribeRecording(
 ): Promise<string> {
   const { generateText } = await import("ai");
   const { text } = await generateText({
-    model: flamingoModel().model,
-    ...quickCall(120, 14_000, signal),
+    model: listeningModel(),
+    ...quickCall(120, 15_000, signal),
     temperature: 0,
     system: lang === "es" ? SYSTEM_ES : SYSTEM,
     messages: [
@@ -77,4 +77,81 @@ export async function transcribeRecording(
     ],
   });
   return cleanTranscript(text);
+}
+
+/** How each word of the phrase came out, as a teacher listening would judge it. */
+export type WordVerdict = {
+  /** good: clear. unsure: understandable but off. bad: a different sound or word. missing: not said. */
+  verdict: "good" | "unsure" | "bad" | "missing";
+  /** For a bad word: the word it sounded like, when it sounded like one. */
+  heardAs?: string;
+  /** For an unsure or bad word: what to change, one short sentence in the learner's own language. */
+  tip?: string;
+};
+
+/**
+ * Pronunciation practice, Duolingo-style: not "what words did you say" but "how did each word of
+ * the phrase sound". The model listens to the recording and judges every word of the phrase in
+ * order, leniently: an accent is fine, only a sound that would confuse a listener counts as bad.
+ * Null when its answer doesn't fit the phrase (the app falls back to plain transcription).
+ */
+export async function assessRecording(
+  audio: Uint8Array,
+  mediaType: string,
+  words: string[],
+  lang: "en" | "es" = "en",
+  signal?: AbortSignal,
+): Promise<{ text: string; words: WordVerdict[] } | null> {
+  const { generateText, Output } = await import("ai");
+  const { z } = await import("zod");
+  const schema = z.object({
+    heard: z.string().describe("What was actually said, word for word, lowercase, no punctuation."),
+    words: z
+      .array(
+        z.object({
+          word: z.string().describe("The phrase's word, exactly as given."),
+          verdict: z.enum(["good", "unsure", "bad", "missing"]),
+          heardAs: z.string().describe("For bad: the word it sounded like, or empty."),
+          tip: z.string().describe("For unsure or bad: one short sentence on how to say it; empty otherwise."),
+        }),
+      )
+      .describe("One entry per word of the phrase, in the same order."),
+  });
+  const learner = lang === "es" ? "an English speaker practicing Spanish" : "a Spanish speaker practicing English";
+  const tipLanguage = lang === "es" ? "English" : "neutral Latin American Spanish (tú, no regional slang)";
+  const { output } = await generateText({
+    model: listeningModel(),
+    ...quickCall(900, 15_000, signal),
+    temperature: 0,
+    output: Output.object({ schema }),
+    system: [
+      `You are a kind, experienced pronunciation teacher listening to ${learner}.`,
+      "Judge EACH word of the phrase, in order, by how it sounded in the recording:",
+      "good = clearly that word (a foreign accent is fine);",
+      "unsure = understandable but a sound was noticeably off;",
+      "bad = it sounded like a different word, or a key sound was wrong enough to confuse a listener;",
+      "missing = not said.",
+      "Be lenient like a good teacher: most words of a decent attempt are good. Slang and reductions said the natural way (dunno, gonna) are good.",
+      `Tips are for unsure and bad words only: one short, concrete sentence in ${tipLanguage} about the mouth (tongue, lips, vowel length, stress).`,
+      "Judge only what you hear: never assume a word was said right because it is in the phrase.",
+    ].join(" "),
+    messages: [
+      {
+        role: "user",
+        content: [
+          { type: "text", text: `The phrase, word by word: ${JSON.stringify(words)}. Judge the recording.` },
+          { type: "file", data: audio, mediaType },
+        ],
+      },
+    ],
+  });
+  if (!output || output.words.length !== words.length) return null;
+  return {
+    text: cleanTranscript(output.heard),
+    words: output.words.map((w) => ({
+      verdict: w.verdict,
+      ...(w.heardAs?.trim() ? { heardAs: w.heardAs.trim().toLowerCase().slice(0, 40) } : {}),
+      ...(w.tip?.trim() && w.verdict !== "good" && w.verdict !== "missing" ? { tip: w.tip.trim().slice(0, 160) } : {}),
+    })),
+  };
 }

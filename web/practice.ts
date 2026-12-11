@@ -321,9 +321,30 @@ function compareLiteral(t: string[], heardWords: string[]): { marks: (number | n
   return { marks, swaps };
 }
 
+/** Marks for each verdict: green, amber, red. A missing word is crossed out. */
+const VERDICT_MARK = { good: 0.95, unsure: 0.62, bad: 0.3, missing: null } as const;
+
 export function compare(target: string, heard: Heard, lang: "en" | "es" = "en"): Attempt {
   practicing = lang;
   const t = phraseWords(target);
+  // Judged word by word by the server's model (Duolingo-style): its verdicts are the colors. The
+  // tip comes from the sound rules when the word turned into another one (reliable), else from it.
+  const judged = heard.assessment;
+  if (judged?.length === t.length) {
+    const marks = judged.map((j) => VERDICT_MARK[j.verdict] ?? null);
+    const confusions = judged.flatMap((j, index) => {
+      if (j.verdict !== "bad" && j.verdict !== "unsure") return [];
+      const rule = j.heardAs ? confusion(t[index]!, j.heardAs, lang) : null;
+      if (rule) return [{ ...rule, index }];
+      if (!j.tip) return [];
+      const word = norm(t[index]!);
+      return [{ id: "heard" as const, target: word, heard: j.heardAs ?? "", tip: `«${word}»: ${j.tip}`, index }];
+    });
+    // Bad words first: the tip shown is about the worst one.
+    confusions.sort((a, b) => (judged[a.index]!.verdict === "bad" ? 0 : 1) - (judged[b.index]!.verdict === "bad" ? 0 : 1));
+    const score = marks.reduce<number>((a, p) => a + (p ?? 0), 0) / Math.max(1, t.length);
+    return { target: t.join(" "), marks, score, ...(confusions.length ? { confusions } : {}) };
+  }
   if (heard.literal) {
     const { marks, swaps } = compareLiteral(t, splitWords(heard.text).flatMap(spellOut).filter((w) => key(w)));
     const score = marks.reduce<number>((a, p) => a + (p ?? 0), 0) / Math.max(1, t.length);

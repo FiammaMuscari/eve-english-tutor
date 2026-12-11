@@ -17,6 +17,7 @@ import { getSound, type Sound } from "./sound";
 import { transcribeLiteral } from "./literal";
 import { learning } from "./learner";
 import { cleanForSpeech } from "./lines";
+import { phraseWords } from "./practice";
 import recorded from "./voice-clips.json";
 
 export { cleanForSpeech };
@@ -44,6 +45,8 @@ export async function getVoiceStatus(): Promise<VoiceStatus> {
 
 export type Heard = {
   text: string;
+  /** Practice: how each word of the phrase sounded, judged by the server's model (in order). */
+  assessment?: { verdict: "good" | "unsure" | "bad" | "missing"; heardAs?: string; tip?: string }[];
   translation?: string | null;
   language?: string;
   /** Words Whisper heard with low confidence: likely pronunciation problems. */
@@ -295,8 +298,11 @@ async function transcribe(blob: Blob, language?: "en" | "es", target?: string): 
   if (wav) form.set("file", wav, "speech.wav");
   else form.set("file", blob, "speech.webm");
   if (language) form.set("language", language);
-  if (target) form.set("target", target); // the phrase being practiced: slang said right isn't heard as other words
-  const res = await fetch("/eve/v1/flamingo/stt", { method: "POST", body: form, signal: AbortSignal.timeout(20_000) });
+  if (target) {
+    form.set("target", target); // the phrase being practiced: slang said right isn't heard as other words
+    form.set("words", JSON.stringify(phraseWords(target))); // ...and each of its words gets judged
+  }
+  const res = await fetch("/eve/v1/flamingo/stt", { method: "POST", body: form, signal: AbortSignal.timeout(22_000) });
   if (!res.ok) throw new Error(await res.text());
   const heard = (await res.json()) as Heard;
   // Only English is scored: a Spanish sentence has no pronunciation to grade.
