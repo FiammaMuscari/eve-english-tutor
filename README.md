@@ -90,6 +90,9 @@ isn't part of the Gemini free tier, and a tutor doesn't need the web.
   week's plan, today's challenge, mistakes and new words. It refreshes by itself while you talk.
 - **Yours alone, with no sign-in**: each device gets its own progress. Nobody else sees or
   changes it ([privacy](#privacy)).
+- **Optional sign-in with Google**: one tap ties the progress you already have to your account,
+  so another phone opens the same progress. The server checks the token with Google and keeps
+  a hash of the account, never the email ([`agent/lib/account.ts`](agent/lib/account.ts)).
 - **Translation**: a small arrow under any line shows it in neutral Spanish.
 - **Sound settings**: five natural voices, speed, volume, and a quick voice test.
 - **Made for phones**: sizes follow the screen, panels open as popups and nothing moves under
