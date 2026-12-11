@@ -1360,7 +1360,7 @@ export function Talk({ active = true }: { active?: boolean }) {
     practiceAttempt.target === phraseWords(drill.phrase).join(" ");
 
   return (
-    <section className="stage">
+    <section className={`stage ${toReview ? "reviewing" : ""}`}>
       <LeavesArt className="deco deco-leaves-l" />
       <LeavesArt className="deco deco-leaves-r" />
 

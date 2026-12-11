@@ -164,6 +164,29 @@ for (const scheme of ["light", "dark"] as const)
     }
   });
 
+test("with words to review on screen, your scored phrase still sits above the dock", async ({ page }) => {
+  await mockApi(page);
+  await quiet(page);
+  await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
+  await page.route("**/eve/v1/flamingo/phrase", (route) =>
+    route.fulfill({ json: { text: "The ship is full of sheep.", kind: "twister", level: "A" } }),
+  );
+  await fakeMic(page, "The sheep is full of sheep"); // 5 of 6 words: a pass, with "ship" to review
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await page.locator("button.mic").click();
+  await expect(page.locator(".my-line")).toContainText("sheep");
+  await page.locator("button.mic").click();
+  await expect(page.locator(".review-word")).toHaveText(/ship/, { timeout: 15_000 });
+  const line = (await page.locator(".my-line").boundingBox())!;
+  const dock = (await page.locator(".dock").boundingBox())!;
+  const orb = (await page.locator(".orb").boundingBox())!;
+  expect(line.y + line.height, "your line ends above the dock").toBeLessThanOrEqual(dock.y + 4);
+  expect(orb.y + orb.height, "Flamingo ends above your line").toBeLessThanOrEqual(line.y + 12);
+  expect(orb.width).toBeGreaterThanOrEqual(68);
+});
+
 test("a word that came out as another one gets a tip about that sound", async ({ page }) => {
   await mockApi(page);
   await fakeSpeaker(page);

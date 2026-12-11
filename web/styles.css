@@ -712,9 +712,13 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
    (or with the browser's bars showing) it gets smaller instead of pushing the hint, a note or
    the buttons out of sight. The numbers are what everything else on that screen needs. */
 .stage .orb { width: clamp(96px, calc(100vh - 470px), min(64vw, 300px)); width: clamp(96px, calc(100dvh - 470px), min(64vw, 300px)); }
+/* While the words to review are on screen they take Flamingo's room: it steps back so your scored
+   phrase stays above the dock. */
+.stage.reviewing .orb { width: clamp(70px, calc(100vh - 580px), min(64vw, 300px)); width: clamp(70px, calc(100dvh - 580px), min(64vw, 300px)); }
 /* Computers show one more line (the literal ear's status) and what it heard under your attempt. */
 @media (pointer: fine) {
   .stage:not(.start) .orb { width: clamp(96px, calc(100vh - 510px), 300px); width: clamp(96px, calc(100dvh - 510px), 300px); }
+  .stage.reviewing:not(.start) .orb { width: clamp(84px, calc(100vh - 610px), 300px); width: clamp(84px, calc(100dvh - 610px), 300px); }
 }
 .stage.start .orb { width: clamp(120px, calc(100vh - 430px), min(68vw, 300px)); width: clamp(120px, calc(100dvh - 430px), min(68vw, 300px)); }
 .stage { gap: clamp(6px, 1.6vh, 14px); }

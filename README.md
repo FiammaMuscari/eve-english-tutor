@@ -11,6 +11,7 @@
 
 <p align="center">
   <a href="https://eve-english-tutor.vercel.app"><b>▶ Try it</b></a> ·
+  <a href="#-100-free-no-card-no-subscription-no-time-limit">100% free</a> ·
   <a href="#how-eve-powers-flamingo">How eve powers it</a> ·
   <a href="docs/RESEARCH.md">The research behind it</a> ·
   <a href="#browsers-and-devices">Browsers and devices</a> ·
@@ -24,41 +25,83 @@
 
 ---
 
-Talk to Flamingo like you'd chat with a friend. It opens every conversation with something new,
-keeps the chat moving, corrects you kindly, colors every word you say by how clearly it came
-out, and teaches the English people really speak today: connected speech, current slang, idioms.
-Stuck? Say it in Spanish and Flamingo shows you how a native speaker would say it.
+<p align="center">
+  <img src="docs/images/start.png" alt="Start screen: Flamingo and four ways in" width="23%" />
+  <img src="docs/images/practice.png" alt="Pronunciation practice: every word scored, and the sound to fix" width="23%" />
+  <img src="docs/images/chat-popup.png" alt="A chat about your own job, with a gentle correction" width="23%" />
+  <img src="docs/images/progress.png" alt="Your measured English level and progress" width="23%" />
+</p>
 
-No time limits, no ads, no subscription, no credit card. **Everything runs on free tiers**, or
-fully on your own computer.
+Talk to Flamingo like you'd chat with a friend. It speaks first, keeps the chat moving, corrects
+you kindly, colors every word you say by how clearly it came out, and teaches the English people
+really speak today: connected speech, current slang, idioms. It gets to know you, so a cook
+practices kitchen English and a developer practices stand-ups. Stuck? Say it in Spanish and
+Flamingo shows you how a native speaker would say it.
 
 Built for the [eve Builder Challenge](https://eve.dev/challenge).
 
+## 💸 100% free: no card, no subscription, no time limit
+
+> **Every part of Flamingo runs on a free tier, or fully on your own computer.**
+> The brain, the ears, the voice, the storage and the hosting cost nothing, for you and for whoever
+> deploys their own copy.
+
+| | Deployed (the link) | On your computer |
+|---|---|---|
+| 🧠 **Brain** | Gemini free tier (`gemini-3.5-flash-lite`; when a model is busy it moves to the next free Gemini model and skips busy ones for a minute) | Gemini, or Ollama `qwen3:8b` on your GPU |
+| 👂 **Speech → text** | The browser's speech recognition (Chrome, Edge, Safari) | Whisper `large-v3-turbo`, which also scores each word |
+| 🗣️ **Text → speech** | Kokoro, a studio-like voice. Fixed lines (every practice phrase) are **recorded ahead of time** and play at once; replies are generated inside the app's Vercel function (`kokoro-js`) and streamed sentence by sentence. The device voice is only a fallback | Kokoro on the local voice server |
+| 💾 **Progress** | A private Vercel Blob store (free on Hobby), one progress per visitor, with safe concurrent writes | JSON files in `.data/` |
+| 📱 **App** | Installable PWA, opens offline | Same |
+| 🚀 **Hosting and CI** | Vercel Hobby and GitHub Actions | `npm run dev` |
+
+`FLAMINGO_MODEL_PROVIDER` picks the brain (`gemini`, `ollama` or `gateway`); see
+[`.env.example`](.env.example). eve's default `web_search` tool is off: Google's search grounding
+isn't part of the Gemini free tier, and a tutor doesn't need the web.
+
 ## What you get
 
+<img src="docs/images/practice.png" alt="A missed word, and the sound to change" width="230" align="right" />
+
 - **Talk**: tap Flamingo and it greets you first. Your words appear live while you speak, then
-  turn green, amber or red by how clearly they were heard. Tap a word for a how-to-say-it tip in
-  Spanish and to hear it.
-- **Pronunciar**: short, modern phrases at your level, aimed at the sounds you miss. Say one,
-  every word is scored, and you get instant feedback before the next one. Hands-free: the mic
-  opens by itself after Flamingo speaks.
-- **Four ways in**: free chat, pronunciation practice, small talk, or work (each one is an eve
-  skill). Travel, food, shopping, health and the rest are skills too: Flamingo moves into them
-  when the conversation goes there.
+  turn green, amber or red by how clearly they were heard. In a chat the mic waits for your tap,
+  so you can think; it sends by itself when you stop talking.
+- **Pronunciar**: short, modern phrases at your level, aimed at the sounds you miss. Flamingo says
+  the phrase, the mic opens by itself, every word is scored, and you get instant feedback before
+  the next one.
+- **Feedback about the sound, not just the word**: when "ship" comes out as "sheep", Flamingo
+  says so and tells you what to change. Ten contrasts Spanish speakers typically miss.
 - **It gets to know you**: say you work in a professional kitchen and you get kitchen English;
   say you're a developer and you get stand-ups and pull requests. Your job and interests shape
   the questions, the role-plays, the tips and the slang. No form to fill in: it listens.
-- **Feedback about the sound, not just the word**: when "ship" comes out as "sheep", Flamingo
-  says so and tells you what to change. Ten contrasts Spanish speakers typically miss.
 - **Spaced review**: the words you mispronounce and the expressions you were taught come back
   after 1, 3, 7, 14 and 30 days, in conversation, until you've got them.
+- **Four ways in**: free chat, pronunciation practice, small talk, or work (each one is an eve
+  skill). Travel, food, shopping, health and the rest are skills too: Flamingo moves into them
+  when the conversation goes there.
+
+<br clear="right" />
+
+<img src="docs/images/progress-memory.png" alt="Progress: level, streak, what Flamingo knows about you, what comes back today" width="230" align="right" />
+
+- **Your real English level** (A1 to C2): measured from what you say, not from how much you
+  practice ([how](#how-your-english-level-is-measured)), with a confidence and a breakdown.
+- **Progress**: practice level and XP, streak, words to say again, what comes back today, this
+  week's plan, today's challenge, mistakes and new words. It refreshes by itself while you talk.
+- **Yours alone, with no sign-in**: each device gets its own progress. Nobody else sees or
+  changes it ([privacy](#privacy)).
 - **Translation**: a small arrow under any line shows it in neutral Spanish.
-- **Your real English level**: measured from what you say, not from how much you practice
-  ([how](#how-your-english-level-is-measured)), with a confidence and a breakdown.
-- **Progress**: practice level and XP, streak, words to say again, this week's plan, today's
-  challenge, mistakes and new words. It refreshes by itself while you talk.
 - **Sound settings**: five natural voices, speed, volume, and a quick voice test.
-- **Installable app**: add it to your home screen (Android, iPhone, desktop). It opens offline.
+- **Made for phones**: sizes follow the screen, panels open as popups and nothing moves under
+  your eyes, light and dark mode. Install it on your home screen (Android, iPhone, desktop).
+
+<br clear="right" />
+
+<p align="center">
+  <img src="docs/images/chat.png" alt="A chat: Flamingo's line, yours colored by clarity" width="23%" />
+  <img src="docs/images/settings.png" alt="Sound, mic and pace settings, as a popup" width="23%" />
+  <img src="docs/images/practice-dark.png" alt="Dark mode" width="23%" />
+</p>
 
 ## How eve powers Flamingo
 
@@ -71,7 +114,8 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
 | Subagents | `planner` (weekly plan and daily challenge), `pronunciation` (drills built on your hard words), `corrector` (session review) | [`agent/subagents/`](agent/subagents) |
 | Tools | Session summaries, challenges, weekly plans, progress | [`agent/tools/`](agent/tools) |
 | Sandbox | The free in-process just-bash sandbox instead of a Vercel Sandbox VM (Flamingo runs no commands); eve's default bash/file/web tools are off, so prompts stay small and replies start sooner | [`agent/sandbox.ts`](agent/sandbox.ts), [`agent/agent.ts`](agent/agent.ts) |
-| Schedules | Daily challenge at 8:00, new weekly plan on Sundays at 20:00 | [`agent/schedules/`](agent/schedules) |
+| Channel auth | Each device's random id becomes the session's caller (a custom `AuthFn`), so every tool, hook, subagent and instruction of that session reads and writes that visitor's progress only | [`agent/channels/eve.ts`](agent/channels/eve.ts) |
+| Schedules | Daily challenge at 8:00, new weekly plan on Sundays at 20:00 (for sessions with no visitor id; each visitor gets theirs with a tap on the dashboard) | [`agent/schedules/`](agent/schedules) |
 | Channels | A custom `flamingo` channel in the same server: progress API, phrases, tips, translation, speech scores, and the **Kokoro voice streamed sentence by sentence** | [`agent/channels/flamingo.ts`](agent/channels/flamingo.ts) |
 | Sessions and streaming | Durable conversations streamed to the app, with retries when the free model is busy | eve runtime |
 | React client | The app talks to the agent with `useEveAgent` (`eve/react`), served by `eveVite()` | [`web/`](web), [`vite.config.ts`](vite.config.ts) |
@@ -131,20 +175,6 @@ map, with 38 checked references and what the evidence does *not* support. In sho
 | Spaced reviews and retrieval beat cramming and re-reading (Cepeda et al., 2006; Roediger & Karpicke, 2006) | Hard words and taught expressions return on an expanding schedule, and you have to say them |
 | Gamification helps a little; leaderboards and badges can backfire (Sailer & Homner, 2020; Hanus & Fox, 2015) | XP and a streak, apart from the measured level; no rankings |
 | Time pressure costs accuracy (Yuan & Ellis, 2003) | Calm timers by default, or no clock |
-
-## 100% free stack
-
-| | Deployed (the link) | On your computer |
-|---|---|---|
-| Brain | Gemini free tier (`gemini-3.5-flash-lite`; when a model is busy it moves to the next free Gemini model and skips busy ones for a minute) | Gemini, or Ollama `qwen3:8b` on your GPU |
-| Speech → text | The browser's speech recognition (Chrome, Edge, Safari) | Whisper `large-v3-turbo`, which also scores each word |
-| Text → speech | Kokoro, generated inside the app's Vercel function (`kokoro-js`) and streamed sentence by sentence; the device voice only as a fallback | Kokoro on the local voice server |
-| Progress | A private Vercel Blob store (free on Hobby), with safe concurrent writes | A JSON file in `.data/` |
-| App | Installable PWA | Same |
-
-`FLAMINGO_MODEL_PROVIDER` picks the brain (`gemini`, `ollama` or `gateway`); see
-[`.env.example`](.env.example). eve's default `web_search` tool is off: Google's search grounding
-isn't part of the Gemini free tier, and a tutor doesn't need the web.
 
 ## Browsers and devices
 
