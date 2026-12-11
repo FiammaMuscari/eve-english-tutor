@@ -754,3 +754,9 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
   .word-chip, .about-chip, .orb-wait { background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); }
   .voice-prep-bar { background: var(--line); }
 }
+
+/* The leaves belong to the screen, not to the 520px column: on tablets and computers they were
+   cut off at the column's edges. Fixed to the viewport's corners, and a bit bigger on big screens. */
+.deco-leaves-l, .deco-leaves-r { position: fixed; }
+.deco-leaves-l { left: -40px; bottom: -10px; width: clamp(200px, 24vw, 380px); }
+.deco-leaves-r { right: -40px; top: 56px; width: clamp(170px, 20vw, 320px); }
