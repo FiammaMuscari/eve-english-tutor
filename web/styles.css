@@ -355,6 +355,8 @@ form.sheet { display: flex; gap: 8px; align-items: center; }
 .settings-title { margin: 4px 0 -2px; font-size: 13px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink); }
 .settings-title ~ .settings-title { margin-top: 10px; padding-top: 12px; border-top: 1px solid var(--line); }
 .settings-hint { margin: -4px 0 0; font-size: 12px; line-height: 1.4; }
+.device-id { border: 0; background: none; padding: 4px 0 0; text-align: left; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+.device-id code { font-family: ui-monospace, monospace; user-select: all; -webkit-user-select: all; }
 .settings input[type="range"] { flex: 1; accent-color: var(--accent); }
 .settings-value { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); }
 /* Segmented choices (voice type, speed) */

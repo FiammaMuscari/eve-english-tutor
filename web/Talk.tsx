@@ -1298,6 +1298,15 @@ export function Talk({ active = true }: { active?: boolean }) {
         ))}
       </div>
       <p className="settings-hint">{(PACES[pace] ?? PACES.calm).hint}</p>
+      {/* This device's key to its own progress: shown so it can be quoted when asking for help. */}
+      <button
+        type="button"
+        className="device-id"
+        title="Copiar"
+        onClick={() => void navigator.clipboard?.writeText(learnerId).then(() => setNote("ID copiado"), () => {})}
+      >
+        ID de este dispositivo: <code>{learnerId}</code>
+      </button>
     </div>
   );
 
