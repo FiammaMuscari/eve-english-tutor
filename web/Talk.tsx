@@ -660,9 +660,10 @@ export function Talk({ active = true }: { active?: boolean }) {
   useEffect(() => {
     if (!voiceWait) return;
     if (listening) return setVoiceWait(false);
+    if (busy) return; // Flamingo is still writing its reply: the sign stays
     const limit = window.setTimeout(() => setVoiceWait(false), 15_000);
     return () => clearTimeout(limit);
-  }, [voiceWait, listening]);
+  }, [voiceWait, listening, busy]);
   async function say(text: string | string[]) {
     if (!voiceOn) return;
     // Never talk over an open mic: it would record Flamingo's own voice.
@@ -813,12 +814,14 @@ export function Talk({ active = true }: { active?: boolean }) {
     lastSent.current = text.trim();
     setError(null);
     warmUpVoice(); // while the model thinks, the voice gets ready for its reply
+    setVoiceWait(voiceOn); // from now until Flamingo's voice starts, the orb shows it's coming
     if (session.current && !START_RE.test(text.trim()) && !NEXT_RE.test(text.trim())) session.current.turns++;
     try {
       await agent.send(text.trim());
     } catch (err) {
       // A session that crashed or ended can't take more turns: start a fresh one and resend.
       if (!/no longer active|SessionNotActive/i.test(`${(err as Error).name} ${(err as Error).message}`)) {
+        setVoiceWait(false);
         setError(String((err as Error).message ?? err));
         return;
       }
