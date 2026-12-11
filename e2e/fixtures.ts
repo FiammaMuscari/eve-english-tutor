@@ -198,7 +198,9 @@ export const test = base.extend<{ pageErrors: Error[] }>({
   pageErrors: [
     async ({ page }, use) => {
       const errors: Error[] = [];
-      page.on("pageerror", (e) => errors.push(e));
+      // WebKit reports a request cut short by a reload or a navigation as a page error ("Fetch API
+      // cannot load … due to access control checks"): the page was leaving, nothing broke.
+      page.on("pageerror", (e) => void (/due to access control checks/.test(String(e)) || errors.push(e)));
       await use(errors);
       expect(errors, "uncaught errors in the page").toEqual([]);
     },
