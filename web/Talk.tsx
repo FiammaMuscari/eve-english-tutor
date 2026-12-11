@@ -1301,8 +1301,8 @@ export function Talk({ active = true }: { active?: boolean }) {
         <LeavesArt className="deco deco-leaves-l" />
         <LeavesArt className="deco deco-leaves-r" />
         <CapybaraArt className="deco deco-capy" />
-        <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" hint />
         <p className="tap">Elige un tema y haz clic en Flamingo</p>
+        <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" hint />
         <div className="topics" aria-label="Temas">
           {TOPICS.map((t) => (
             <button

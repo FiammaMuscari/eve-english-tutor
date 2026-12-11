@@ -719,6 +719,8 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .stage.start { gap: clamp(8px, 1.8vh, 14px); padding-bottom: clamp(20px, 9vh, 130px); }
 .stage.start .orb { margin-bottom: clamp(-30px, -3vh, -12px); }
 .tap { text-align: center; font-size: clamp(15px, 2.7vh, 18px); padding: 0 8px; }
+/* The invitation sits above Flamingo: the orb's empty outer ring must not push it away. */
+.stage.start .tap { margin-bottom: clamp(-18px, -1.6vh, -6px); }
 .topics { gap: clamp(8px, 1.6vh, 12px); }
 .topic { padding: clamp(7px, 1.5vh, 12px) 4px clamp(6px, 1.3vh, 10px); }
 .topic-emoji { font-size: clamp(22px, 4.2vh, 30px); }
