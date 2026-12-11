@@ -766,3 +766,52 @@ kbd { border: 1px solid var(--line); border-radius: 4px; padding: 0 5px; backgro
 .deco-leaves-l, .deco-leaves-r { position: fixed; }
 .deco-leaves-l { left: -40px; bottom: -10px; width: clamp(200px, 24vw, 380px); }
 .deco-leaves-r { right: -40px; top: 56px; width: clamp(170px, 20vw, 320px); }
+
+/* ---------- Type system: two voices, one scale, the same rhythm on every device ---------- */
+/* Display (what you act on: the phrase to say, labels, buttons, titles) and Reading (what you
+   read: Flamingo's lines, your own, notes, meanings). Rounded where the device has a rounded
+   face. Sizes are steps of one scale that follows the screen's height; line heights are tight for
+   display and open for reading; spaces are steps of one unit. */
+:root {
+  --font-read: "Nunito", "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-display: ui-rounded, "SF Pro Rounded", "Nunito", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --fs-label: clamp(11px, 1.7vh, 13px);
+  --fs-note: clamp(13px, 2vh, 15px);
+  --fs-body: clamp(15px, 2.3vh, 16px);
+  --lh-display: 1.16;
+  --lh-read: 1.42;
+  --sp-1: clamp(4px, 0.8vh, 6px);
+  --sp-2: clamp(6px, 1.3vh, 10px);
+  --sp-3: clamp(8px, 1.8vh, 14px);
+  font-family: var(--font-read);
+}
+/* Display voice */
+.wordmark, .tap, .topic small, .topic-badge, .practice-label, .phrase, .icon small, .settings-title, .review-label,
+.card h3, .hero-text, .stat b, .ladder, nav button, .seg button, .start-settings, .try-voice, .review-word, .word-chip, .tip-word {
+  font-family: var(--font-display);
+}
+.phrase { line-height: var(--lh-display); letter-spacing: -0.012em; }
+.tap { line-height: 1.25; letter-spacing: 0.01em; }
+.practice-label, .review-label, .settings-title { font-size: var(--fs-label); letter-spacing: 0.09em; }
+.topic small { font-size: clamp(12px, 1.9vh, 13.5px); letter-spacing: 0.01em; }
+.icon small { font-size: clamp(10.5px, 1.6vh, 12px); letter-spacing: 0.02em; }
+.card h3 { font-size: clamp(15px, 2.3vh, 17px); line-height: 1.25; letter-spacing: -0.005em; }
+/* Reading voice */
+.flamingo-line, .my-line, .bubble, .coach-note, .hint, .confusion, .meaning, .phrase .meaning, .settings, .sheet.tip p, .soft-note, .error, .card p {
+  font-family: var(--font-read);
+}
+.flamingo-line { line-height: 1.32; letter-spacing: -0.003em; text-wrap: balance; }
+.my-line, .coach-note, .hint { font-size: var(--fs-note); line-height: var(--lh-read); }
+.attempt { line-height: 1.3; }
+.confusion { font-size: var(--fs-note); font-weight: 600; line-height: 1.36; text-wrap: balance; }
+.phrase .meaning { font-size: var(--fs-label); font-weight: 700; letter-spacing: 0.01em; margin-bottom: var(--sp-1); }
+.bubble { font-size: var(--fs-body); line-height: var(--lh-read); }
+.settings { font-size: var(--fs-body); line-height: var(--lh-read); }
+.settings-hint { font-size: clamp(11.5px, 1.8vh, 12.5px); line-height: 1.45; }
+/* Numbers line up (scores, XP, percentages). */
+.clarity, .stat b, .hero-text, .settings-value { font-variant-numeric: tabular-nums; }
+/* One rhythm for the blocks around Flamingo. */
+.practice { gap: var(--sp-2); }
+.stage { gap: var(--sp-3); }
+.stage.start { gap: var(--sp-3); }
+.dashboard { gap: var(--sp-3); }
