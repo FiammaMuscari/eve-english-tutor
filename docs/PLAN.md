@@ -56,14 +56,13 @@ racha y el plan de la semana que arma el propio agente.
 | 6. Deploy | Vercel con `eve deploy`, CI en GitHub Actions, PWA instalable | ✅ |
 | 7. Aprendizaje | Repaso espaciado, diagnóstico de sonidos, autocorrección ([`RESEARCH.md`](RESEARCH.md)) | ✅ |
 | 8. Personalización | Flamingo te conoce; progreso por visitante; inicio de sesión con Google opcional | ✅ |
-| 9. Modo inverso | Hablantes de inglés que aprenden español: chats, voz en español, progreso aparte | ✅ |
+| 9. Modo inverso | Hablantes de inglés que aprenden español: chats, Pronunciar, voz en español, progreso aparte | ✅ |
 | 10. Entrega | README con capturas, repo público, publicación y formulario | En curso |
 
 ## 5. Lo que queda por hacer
 
 - Probar en teléfonos reales (hasta ahora, perfiles emulados en las pruebas automáticas).
-- El modo inverso (aprender español) cubre los chats: sin Pronunciar, sin medición de nivel y
-  con la interfaz todavía en español.
+- El modo inverso (aprender español) no mide el nivel, y la interfaz sigue en español.
 - Voz pregrabada solo para la voz por defecto; las otras cuatro se generan en el momento.
 
 ## 6. Límites conocidos del plan gratuito

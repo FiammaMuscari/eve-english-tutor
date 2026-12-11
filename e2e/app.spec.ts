@@ -331,22 +331,43 @@ test("the swap turns the app round: learning Spanish has its own id, chats only,
   await page.goto("/");
   await expect(page.getByText("Elige un tema y haz clic en Flamingo")).toBeVisible();
   await expect(page.locator(".topics .topic")).toHaveCount(4);
-  await page.getByRole("button", { name: /I'm learning Spanish/ }).click();
+  await page.getByRole("button", { name: /Aprendo español/ }).click();
   // The app reloads on the Spanish side.
   await expect(page.getByText("Pick a topic and tap Flamingo")).toBeVisible();
-  await expect(page.getByRole("button", { name: /I'm learning Spanish/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(page.locator(".topics .topic")).toHaveCount(3);
-  await expect(page.getByText("Pronunciar", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /Aprendo español/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".topics .topic")).toHaveCount(4); // Pronunciar too, with Spanish phrases
   await page.getByRole("button", { name: "Mi progreso" }).click();
   await expect(page.locator(".hero-level")).toHaveText("Español");
   await page.getByRole("button", { name: "Hablar" }).click();
-  await page.getByRole("button", { name: /Aprendo inglés/ }).click();
+  await page.getByRole("button", { name: /I'm learning English/ }).click();
   await expect(page.getByText("Elige un tema y haz clic en Flamingo")).toBeVisible();
   await expect(page.locator(".topics .topic")).toHaveCount(4);
   // Same device, two learners: the Spanish side is the id plus "_es".
   expect(ids.at(0)).toMatch(/^[A-Za-z0-9-]{16,64}$/);
   expect(ids.some((id) => id === `${ids[0]}_es`)).toBe(true);
   expect(ids.at(-1)).toBe(ids[0]);
+});
+
+test("Pronunciar in Spanish: a Spanish phrase, scored in Spanish, with a tip in English", async ({ page }) => {
+  await mockApi(page);
+  await fakeSpeaker(page);
+  await page.addInitScript(() => {
+    localStorage.setItem("flamingo.learning", "es");
+    localStorage.setItem("flamingo.handsFree", "false");
+  });
+  await page.route("**/eve/v1/flamingo/phrase", (route) =>
+    route.fulfill({ json: { text: "Pero el perro no para.", kind: "twister", level: "B" } }),
+  );
+  await fakeMic(page, "Pero el pero no para");
+  await page.goto("/");
+  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByRole("button", { name: /Flamingo/ }).first().click();
+  await expect(page.locator(".phrase", { hasText: "Pero el perro no para." }).first()).toBeVisible();
+  await page.locator("button.mic").click();
+  await expect(page.locator(".my-line")).toContainText("pero no para");
+  await page.locator("button.mic").click();
+  await expect(page.locator(".attempt .w.bad")).toHaveText("perro", { timeout: 15_000 });
+  await expect(page.locator(".confusion")).toContainText("roll the rr");
 });
 
 test("Pronunciar never hangs: with the server down it starts with one of the app's own phrases", async ({ page }) => {

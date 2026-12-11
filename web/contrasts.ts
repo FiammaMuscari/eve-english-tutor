@@ -7,7 +7,10 @@
  * Pure functions, unit-tested in tests/contrasts.test.ts. All tips are neutral Spanish, one line.
  */
 
-export type ContrastId = "i-ee" | "b-v" | "sh-ch" | "y-j" | "th" | "s-z" | "h" | "e-s" | "ed" | "vowel";
+export type ContrastId =
+  | "i-ee" | "b-v" | "sh-ch" | "y-j" | "th" | "s-z" | "h" | "e-s" | "ed" | "vowel"
+  // Spanish, for English speakers
+  | "es-rr" | "es-ñ" | "es-ll" | "es-stress" | "es-vowel";
 
 export type Confusion = {
   /** Which contrast the pair shows. */
@@ -77,8 +80,45 @@ const OO = new Set("put push pull full bull bush".split(" "));
 
 const vowel = (c?: string) => !!c && "aeiou".includes(c);
 
+const cleanEs = (w: string) => w.toLowerCase().replace(/[^a-záéíóúüñ]/g, "");
+const unaccent = (w: string) => w.replace(/[áéíóúü]/g, (c) => "aeiouu"["áéíóúü".indexOf(c)]!);
+const RUDE_ES = new Set(["ano", "pene", "puta", "puto", "culo", "coño", "mierda"]);
+const VOWEL_NAME: Record<string, string> = { a: "ah", e: "eh", i: "ee", o: "oh", u: "oo" };
+
+/**
+ * The same idea the other way round: an English speaker's Spanish. When the word came out as
+ * another Spanish word, it is usually one of a few things English doesn't do: the rolled rr against
+ * the tapped r, ñ, ll, where the stress falls, or a vowel that slid. Tips are in English.
+ */
+function confusionEs(targetWord: string, heardWord: string): Confusion | null {
+  const t = cleanEs(targetWord);
+  const h = cleanEs(heardWord);
+  if (!t || !h || t === h) return null;
+  const said = RUDE_ES.has(h) ? "another word" : `"${h}"`;
+  const make = (id: ContrastId, how: string): Confusion => ({ id, target: t, heard: h, tip: `"${t}" sounded like ${said}: ${how}` });
+  // Same letters, the stress somewhere else: hablo / habló, papa / papá, esta / está.
+  if (unaccent(t) === unaccent(h))
+    return make("es-stress", /[áéíóú]/.test(t) ? "the accent mark shows the strong syllable. Lean on it." : "no accent mark here: don't stress the last syllable.");
+  const [a, b] = [unaccent(t), unaccent(h)];
+  if (a.replace(/rr/g, "r") === b.replace(/rr/g, "r"))
+    return make("es-rr", a.includes("rr") && !b.includes("rr") ? "roll the rr: a strong trill, like a purring cat." : "a single r is one quick tap of the tongue, not a trill.");
+  if (a.replace(/ñ/g, "n") === b.replace(/ñ/g, "n"))
+    return make("es-ñ", a.includes("ñ") ? 'ñ sounds like the "ny" in canyon.' : "a plain n here, not ñ.");
+  if (a.replace(/ll/g, "l") === b.replace(/ll/g, "l"))
+    return make("es-ll", a.includes("ll") ? 'll sounds like the y in "yes".' : "a single l here: the tongue touches behind the teeth.");
+  // One vowel for another: Spanish vowels are short and pure, they never slide.
+  if (a.length === b.length && a.length >= 3) {
+    const at = [...a].findIndex((c, i) => c !== b[i]);
+    const [x, y] = [a[at]!, b[at]!];
+    if (a.slice(at + 1) === b.slice(at + 1) && "aeiou".includes(x) && "aeiou".includes(y))
+      return make("es-vowel", `the vowel is a short, pure "${x}" (${VOWEL_NAME[x]}): don't let it slide.`);
+  }
+  return null;
+}
+
 /** What the phrase's word was confused with, when the pair is a known contrast; null otherwise. */
-export function confusion(targetWord: string, heardWord: string): Confusion | null {
+export function confusion(targetWord: string, heardWord: string, lang: "en" | "es" = "en"): Confusion | null {
+  if (lang === "es") return confusionEs(targetWord, heardWord);
   const t = clean(targetWord);
   const h = clean(heardWord);
   if (!t || !h || t === h) return null;

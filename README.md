@@ -106,8 +106,9 @@ the next time you open it.
 - **Progress**: practice level and XP, streak, words to say again, what comes back today,
   mistakes and new words. It refreshes by itself while you talk.
 - **Works both ways**: a swap on the start screen turns the app round for English speakers
-  learning Spanish (the chats, with a Spanish voice and the translation arrow pointing to
-  English). Each side keeps its own progress and memory.
+  learning Spanish: the chats and Pronunciar (40 Spanish phrases, tips in English for the rolled
+  rr, ñ, ll and pure vowels), a Spanish voice, and the translation arrow pointing to English.
+  Each side keeps its own progress and memory.
 - **Yours alone, with no sign-in**: each device gets its own progress. Nobody else sees or
   changes it ([privacy](#privacy)).
 - **Optional sign-in with Google**: one tap ties the progress you already have to your account,

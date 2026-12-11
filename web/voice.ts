@@ -64,7 +64,7 @@ export type StopOptions = {
   /** Return the live transcript right away and score with Whisper in the background. */
   fast?: boolean;
   /** Known language ("en" in pronunciation practice): Whisper skips detection, faster. */
-  language?: "en";
+  language?: "en" | "es";
   /** The phrase being practiced: of the recognizer's readings, keep the closest to it. */
   target?: string;
 };
@@ -288,7 +288,7 @@ async function toWav(blob: Blob): Promise<Blob | null> {
   }
 }
 
-async function transcribe(blob: Blob, language?: "en", target?: string): Promise<Heard | null> {
+async function transcribe(blob: Blob, language?: "en" | "es", target?: string): Promise<Heard | null> {
   const wav = await toWav(blob);
   const form = new FormData();
   if (wav) form.set("file", wav, "speech.wav");

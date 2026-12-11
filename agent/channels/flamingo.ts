@@ -204,6 +204,11 @@ export default defineChannel({
     // Next phrase for pronunciation practice: random, at the learner's level, aimed at their hard sounds.
     POST("/eve/v1/flamingo/phrase", async (request) => {
       const { recent } = (await request.json().catch(() => ({}))) as { recent?: string[] };
+      // Learning Spanish: its own phrase bank.
+      if (learningOf(request) === "es") {
+        const { pickPhraseEs } = await import("../lib/phrases-es");
+        return Response.json(pickPhraseEs({ recent }));
+      }
       const { pickPhrase } = await import("../lib/phrases");
       const p = progressSummary(await readData(learnerOf(request)));
       // Words whose spaced review is due come first: the phrase gives a chance to say their sound again.
@@ -274,12 +279,14 @@ export default defineChannel({
         if (!file || file.size < 500 || file.size > 4_000_000) return Response.json({ text: "" });
         try {
           const target = form.get("target");
+          const lang = learningOf(request);
           const text = await transcribeRecording(
             new Uint8Array(await file.arrayBuffer()),
             file.type || "audio/wav",
             typeof target === "string" ? target : undefined,
+            lang,
           );
-          return Response.json({ text, language: "en", translation: null, unclear: [], words: [] });
+          return Response.json({ text, language: lang, translation: null, unclear: [], words: [] });
         } catch {
           return new Response("No pude escuchar la grabación. Inténtalo de nuevo.", { status: 503 });
         }

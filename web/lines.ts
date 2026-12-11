@@ -26,6 +26,19 @@ export const LOCAL_PHRASES = [
   "My best vest is very big.",
 ];
 
+/** The same, the other way round (learning Spanish). */
+export const PRACTICE_INTROS_ES = ["Repite después de mí.", "Escucha y repite.", "Dilo conmigo.", "Ahora tú, después de mí."];
+export const LOCAL_PHRASES_ES = [
+  "¿Me das un vaso de agua, por favor?",
+  "Hoy hace mucho calor.",
+  "Voy caminando al trabajo.",
+  "Muchas gracias, eres muy amable.",
+  "¿Qué vas a hacer este fin de semana?",
+  "No estoy seguro, pero creo que sí.",
+  "El perro de Rosa corre rápido.",
+  "El niño sueña con una piña.",
+];
+
 /** A line as the voice gets it: no markdown, quotes or emoji. The recordings are keyed by this. */
 export function cleanForSpeech(text: string) {
   return text

@@ -23,7 +23,7 @@ import {
 } from "./voice";
 import { Account } from "./account";
 import { learnerKey, learning, switchLearning } from "./learner";
-import { LOCAL_PHRASES, PRACTICE_INTROS } from "./lines";
+import { LOCAL_PHRASES, LOCAL_PHRASES_ES, PRACTICE_INTROS, PRACTICE_INTROS_ES } from "./lines";
 import { nextClockRuns, SILENCE_CLOSE_MS, turnPause, voiceGate } from "./turn";
 import { compare, grade, isEcho, norm, PASS, phraseWords, type Attempt } from "./practice";
 import { setSound, SPEEDS, useSound, VOICES } from "./sound";
@@ -53,8 +53,7 @@ const ALL_TOPICS = [
   { id: "small-talk", emoji: "☕", label: "Charla", tint: "t-chat" },
   { id: "work", emoji: "💼", label: "Trabajo", tint: "t-lilac" },
 ];
-// Learning Spanish: the chats. Pronunciar's phrases, recordings and sound tips are all English.
-const TOPICS = learning === "es" ? ALL_TOPICS.filter((t) => t.id !== "pronunciation") : ALL_TOPICS;
+const TOPICS = ALL_TOPICS;
 
 /** In a chat Flamingo may end with `Say: "…"`: a phrase to repeat, shown as a card and scored. */
 const PHRASE_RE = /Say:\s*["“]([^"”]+)["”]/i;
@@ -100,7 +99,13 @@ const PASS_PAUSE_MS = 2500;
  * then simply waits for your voice.
  */
 const MIC_GAP_MS = 300;
-const CHEERS = ["Nice! 🎉", "Great job! ✨", "Spot on! 🎯", "Nailed it! 🔥", "Awesome! 💪", "Love it! 🦩", "Smooth! 😎"];
+const CHEERS =
+  learning === "es"
+    ? ["¡Muy bien! 🎉", "¡Excelente! ✨", "¡Perfecto! 🎯", "¡Eso es! 🔥", "¡Genial! 💪", "¡Me encanta! 🦩", "¡Qué bien suena! 😎"]
+    : ["Nice! 🎉", "Great job! ✨", "Spot on! 🎯", "Nailed it! 🔥", "Awesome! 💪", "Love it! 🦩", "Smooth! 😎"];
+/** Pronunciar's opening lines and the app's own phrases, in the language being learned. */
+const INTROS = learning === "es" ? PRACTICE_INTROS_ES : PRACTICE_INTROS;
+const OWN_PHRASES = learning === "es" ? LOCAL_PHRASES_ES : LOCAL_PHRASES;
 
 /** The target phrase, each word colored by how well it was said (missed words in red, crossed). */
 function AttemptView({ attempt, onWord }: { attempt: Attempt; onWord: (w: string) => void }) {
@@ -579,7 +584,8 @@ export function Talk({ active = true }: { active?: boolean }) {
   // seconds. Phones use the phone's own recognizer, like every other topic.
   const literal = useSyncExternalStore(onLiteralState, literalState);
   useEffect(() => {
-    if (practice && !isMobile) preloadLiteral();
+    // (English only: the literal ear is an English model.)
+    if (practice && !isMobile && learning === "en") preloadLiteral();
   }, [practice]);
   const target = practice ? drill?.phrase : lastFlamingo ? PHRASE_RE.exec(lastFlamingo.text)?.[1]?.trim() : undefined;
   const activeEngine: Engine = engine === "whisper" && !voice.stt && browserSttAvailable() ? "browser" : engine;
@@ -704,7 +710,7 @@ export function Talk({ active = true }: { active?: boolean }) {
   useEffect(() => {
     if (topic !== "pronunciation") return;
     phraseSoon();
-    preloadClips(PRACTICE_INTROS);
+    if (learning === "en") preloadClips(PRACTICE_INTROS); // the recordings are English
   }, [topic]);
 
   async function nextPhrase() {
@@ -734,8 +740,8 @@ export function Talk({ active = true }: { active?: boolean }) {
       if (!r?.text) throw new Error("no phrase");
     } catch {
       // The server didn't answer in time: one of the app's own phrases, so practice never hangs.
-      const fresh = LOCAL_PHRASES.filter((p) => !recentPhrases.current.includes(p));
-      const pool = fresh.length ? fresh : LOCAL_PHRASES;
+      const fresh = OWN_PHRASES.filter((p) => !recentPhrases.current.includes(p));
+      const pool = fresh.length ? fresh : OWN_PHRASES;
       r = { text: pool[Math.floor(Math.random() * pool.length)]! };
     } finally {
       clearTimeout(limit);
@@ -852,7 +858,7 @@ export function Talk({ active = true }: { active?: boolean }) {
       setVoiceWait(voiceOn); // shown at once: the tap was heard, Flamingo is about to speak
       void nextPhrase().then(async (p) => {
         if (myRound !== round.current) return;
-        await say([PRACTICE_INTROS[Math.floor(Math.random() * PRACTICE_INTROS.length)]!, p]);
+        await say([INTROS[Math.floor(Math.random() * INTROS.length)]!, p]);
         await autoListen(myRound);
       });
     }
@@ -1145,7 +1151,7 @@ export function Talk({ active = true }: { active?: boolean }) {
     try {
       // Chatting: send the instant transcript now, Whisper colors it in when ready.
       // Practicing a phrase: wait for Whisper's per-word scores (English only, so it's faster).
-      const heard = await listener.current?.stop(target ? { language: "en", target } : { fast: !review });
+      const heard = await listener.current?.stop(target ? { language: learning, target } : { fast: !review });
       if (!heard) {
         setNote("No te escuché bien. Toca el micrófono y repítelo.");
         return;
@@ -1173,7 +1179,7 @@ export function Talk({ active = true }: { active?: boolean }) {
         setNote("Me escuché a mí mismo. Dilo de nuevo (mejor con auriculares).");
         return;
       }
-      const attempt = target ? compare(target, heard) : undefined;
+      const attempt = target ? compare(target, heard, learning) : undefined;
       if (attempt) saveAttempt(heard.text, attempt);
       if (practice && attempt) {
         if (session.current) session.current.turns++;
@@ -1338,11 +1344,11 @@ export function Talk({ active = true }: { active?: boolean }) {
             own progress and memory; switching reloads the app clean. */}
         <div className="learn-swap" role="group" aria-label="Idioma que quieres aprender">
           <button type="button" aria-pressed={learning === "en"} onClick={() => switchLearning("en")}>
-            🇬🇧 Aprendo inglés
+            🇬🇧 I'm learning English
           </button>
           <span aria-hidden="true">⇄</span>
           <button type="button" aria-pressed={learning === "es"} onClick={() => switchLearning("es")}>
-            🇪🇸 I'm learning Spanish
+            🇪🇸 Aprendo español
           </button>
         </div>
         <Orb mode="idle" synthetic={false} onClick={() => begin()} label="Start talking with Flamingo" hint />

@@ -16,6 +16,15 @@ const SYSTEM = [
   "Answer with the transcript only.",
 ].join(" ");
 
+/** The same ear, the other way round: an English speaker practicing Spanish. */
+const SYSTEM_ES = [
+  "You transcribe a short recording of an English speaker practicing Spanish.",
+  "Write exactly the Spanish words you hear, in order, in lowercase, with their accents and with no punctuation.",
+  "Never correct, complete, translate or improve what was said: if a word sounds like another Spanish word (\"pero\" for \"perro\", \"ano\" for \"año\", \"hablo\" for \"habló\"), write the word it sounded like.",
+  "If a word is cut off or missing, leave it out. If nothing intelligible is said, answer with exactly: (nothing)",
+  "Answer with the transcript only.",
+].join(" ");
+
 /** What an answer from the model says was heard: plain words, or "" for nothing. */
 export function cleanTranscript(raw: string) {
   const text = raw
@@ -38,19 +47,25 @@ export function hint(target?: string) {
   if (!phrase) return "Transcribe this recording.";
   return (
     `The learner is trying to say: «${phrase}». Use the phrase only to recognize its words through a foreign accent: ` +
-    "when what you hear matches a word of the phrase, write that word as the phrase spells it (slang and reductions like dunno or gonna included). " +
+    "when what you hear matches a word of the phrase, write that word as the phrase spells it (slang, reductions like dunno or gonna, and accents included). " +
     "Write a different word only when it clearly sounded like a different word, and leave out the words they did not say. " +
     "Never fill in the phrase for them. Transcribe this recording."
   );
 }
 
-export async function transcribeRecording(audio: Uint8Array, mediaType: string, target?: string, signal?: AbortSignal): Promise<string> {
+export async function transcribeRecording(
+  audio: Uint8Array,
+  mediaType: string,
+  target?: string,
+  lang: "en" | "es" = "en",
+  signal?: AbortSignal,
+): Promise<string> {
   const { generateText } = await import("ai");
   const { text } = await generateText({
     model: flamingoModel().model,
     ...quickCall(120, 14_000, signal),
     temperature: 0,
-    system: SYSTEM,
+    system: lang === "es" ? SYSTEM_ES : SYSTEM,
     messages: [
       {
         role: "user",

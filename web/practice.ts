@@ -33,9 +33,18 @@ export type Attempt = {
 /** A target word (by index) and the word heard in its place. */
 type Swap = [index: number, heard: string];
 
+/** The language being practiced, for the comparison in progress (compare sets it). */
+let practicing: "en" | "es" = "en";
+/**
+ * Spanish: accent marks don't count when matching. A stress said right is easy for a listener to
+ * write without its mark ("habló" as "hablo", measured with the app's own voice), and a learner
+ * must never be marked wrong for what they said right. The stress tip still exists for direct use.
+ */
+const unaccented = (w: string) => w.replace(/[áéíóú]/g, (c) => "aeiou"["áéíóú".indexOf(c)]!);
+
 const confusionsOf = (t: string[], swaps: Swap[]) => {
   const found = swaps.flatMap(([index, heard]) => {
-    const c = confusion(t[index]!, heard);
+    const c = confusion(t[index]!, heard, practicing);
     return c ? [{ ...c, index }] : [];
   });
   return found.length ? found : undefined;
@@ -156,6 +165,7 @@ function key(w: string) {
 /** Same as key, with sound-alike words made equal. */
 function sound(w: string) {
   const k = key(w);
+  if (practicing === "es") return unaccented(k);
   return SOUND.get(k) ?? k;
 }
 
@@ -311,7 +321,8 @@ function compareLiteral(t: string[], heardWords: string[]): { marks: (number | n
   return { marks, swaps };
 }
 
-export function compare(target: string, heard: Heard): Attempt {
+export function compare(target: string, heard: Heard, lang: "en" | "es" = "en"): Attempt {
+  practicing = lang;
   const t = phraseWords(target);
   if (heard.literal) {
     const { marks, swaps } = compareLiteral(t, splitWords(heard.text).flatMap(spellOut).filter((w) => key(w)));
