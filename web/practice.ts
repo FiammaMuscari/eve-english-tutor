@@ -33,6 +33,51 @@ export type Attempt = {
 /** A target word (by index) and the word heard in its place. */
 type Swap = [index: number, heard: string];
 
+/**
+ * English words as a Spanish speaker's ear and mouth blur them: the sounds Spanish doesn't keep
+ * apart become one (v/b, th/t/d, z/s, sh/ch, j/y, short and long vowels, a dropped h or final -ed).
+ * Two words with the same key, or nearly, are the "same word said with an accent": practice
+ * counts them (in amber, with the tip), instead of failing the whole phrase.
+ */
+export function accentKey(word: string) {
+  let w = norm(word).replace(/['-]/g, "");
+  if (!w) return "";
+  w = w
+    .replace(/(?<=[a-z]{2})ed$/, "") // worked → work
+    .replace(/(?<=[a-z]{3})(es|s)$/, "") // a final s is often lost or added
+    .replace(/ph/g, "f")
+    .replace(/gh/g, "")
+    .replace(/sh|tch|ch/g, "C")
+    .replace(/ck|q/g, "k")
+    .replace(/c(?=[eiy])/g, "s")
+    .replace(/c/g, "k")
+    .replace(/x/g, "ks")
+    .replace(/th|dh/g, "t")
+    .replace(/d/g, "t")
+    .replace(/^wh/, "w")
+    .replace(/^h/, "")
+    .replace(/v/g, "b")
+    .replace(/z/g, "s")
+    .replace(/[jy](?=[aeiou])/g, "y")
+    .replace(/e$/, "")
+    .replace(/[aeiouy]+/g, "V")
+    .replace(/(.)\1+/g, "$1");
+  return w;
+}
+
+/** Said with an accent but recognizably the target word (see accentKey). */
+export function soundsClose(target: string, heard: string) {
+  const a = accentKey(target);
+  const b = accentKey(heard);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  // One sound off in a longer word ("tink" for "think", "depens" for "depends").
+  return Math.max(a.length, b.length) >= 4 && distance(a, b) <= 1;
+}
+
+/** The mark for a word said with an accent: amber, so the phrase can pass and the tip still shows. */
+const ACCENT_MARK = 0.65;
+
 /** The language being practiced, for the comparison in progress (compare sets it). */
 let practicing: "en" | "es" = "en";
 /**
@@ -241,6 +286,17 @@ function matchWords(t: string[], h: WordScore[]): { marks: (number | null)[]; sw
   let gapH: number[] = [];
   const closeGap = () => {
     if (gapT.length && gapT.length === gapH.length) gapT.forEach((ti, k) => swaps.push([ti, h[gapH[k]!]!.word]));
+    // English: a word said with an accent still counts (amber). Words heard in its place are
+    // paired by sound, in order, also when the counts differ ("tink" "it is" for "think it's").
+    if (practicing === "en" && gapT.length && gapH.length) {
+      let from = 0;
+      for (const ti of gapT) {
+        const at = gapH.slice(from).findIndex((hj) => soundsClose(t[ti]!, h[hj]!.word));
+        if (at < 0) continue;
+        marks[ti] = Math.min(ACCENT_MARK, h[gapH[from + at]!]!.probability);
+        from += at + 1;
+      }
+    }
     gapT = [];
     gapH = [];
   };
@@ -322,7 +378,7 @@ function compareLiteral(t: string[], heardWords: string[]): { marks: (number | n
 }
 
 /** Marks for each verdict: green, amber, red. A missing word is crossed out. */
-const VERDICT_MARK = { good: 0.95, unsure: 0.62, bad: 0.3, missing: null } as const;
+const VERDICT_MARK = { good: 0.95, unsure: 0.7, bad: 0.3, missing: null } as const;
 
 export function compare(target: string, heard: Heard, lang: "en" | "es" = "en"): Attempt {
   practicing = lang;
@@ -331,7 +387,10 @@ export function compare(target: string, heard: Heard, lang: "en" | "es" = "en"):
   // tip comes from the sound rules when the word turned into another one (reliable), else from it.
   const judged = heard.assessment;
   if (judged?.length === t.length) {
-    const marks = judged.map((j) => VERDICT_MARK[j.verdict] ?? null);
+    // English: a "bad" word that sounded like a near twin (ship / sheep) was said with an accent.
+    const marks = judged.map((j, i) =>
+      lang === "en" && j.verdict === "bad" && j.heardAs && soundsClose(t[i]!, j.heardAs) ? ACCENT_MARK : (VERDICT_MARK[j.verdict] ?? null),
+    );
     const confusions = judged.flatMap((j, index) => {
       if (j.verdict !== "bad" && j.verdict !== "unsure") return [];
       const rule = j.heardAs ? confusion(t[index]!, j.heardAs, lang) : null;

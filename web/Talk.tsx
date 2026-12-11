@@ -1008,7 +1008,7 @@ export function Talk({ active = true }: { active?: boolean }) {
     if (myRound !== round.current) return;
     passing.current = true;
     const weak = [
-      ...new Set(attempt.target.split(" ").filter((_, i) => (attempt.marks[i] ?? 0) < 0.55).map(norm).filter(Boolean)),
+      ...new Set(attempt.target.split(" ").filter((_, i) => (attempt.marks[i] ?? 0) < 0.7).map(norm).filter(Boolean)),
     ];
     if (weak.length) await reviewWords(weak);
     else await new Promise((r) => setTimeout(r, PASS_PAUSE_MS));

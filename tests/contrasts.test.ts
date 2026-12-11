@@ -74,7 +74,7 @@ describe("compare: finds the word that came out as another", () => {
 
   it("pairs a missed word with what was heard in its place", () => {
     const a = compare("Sit in the seat, don't eat the sheet.", heard("seat in the seat don't eat the sheet"));
-    expect(a.marks[0]).toBeNull();
+    expect(a.marks[0]).toBe(0.65); // said with an accent: amber, it counts
     expect(a.confusions).toEqual([expect.objectContaining({ index: 0, id: "i-ee", target: "sit", heard: "seat" })]);
   });
 

@@ -302,7 +302,7 @@ async function transcribe(blob: Blob, language?: "en" | "es", target?: string): 
     form.set("target", target); // the phrase being practiced: slang said right isn't heard as other words
     form.set("words", JSON.stringify(phraseWords(target))); // ...and each of its words gets judged
   }
-  const res = await fetch("/eve/v1/flamingo/stt", { method: "POST", body: form, signal: AbortSignal.timeout(22_000) });
+  const res = await fetch("/eve/v1/flamingo/stt", { method: "POST", body: form, signal: AbortSignal.timeout(12_000) });
   if (!res.ok) throw new Error(await res.text());
   const heard = (await res.json()) as Heard;
   // Only English is scored: a Spanish sentence has no pronunciation to grade.

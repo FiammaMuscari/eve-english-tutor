@@ -241,7 +241,7 @@ export function listeningModel() {
   const google = createGoogleGenerativeAI({ apiKey: process.env.GOOGLE_GENERATIVE_AI_API_KEY });
   const ids = [process.env.GEMINI_MODEL ?? GEMINI_MODEL, ...GEMINI_FALLBACKS];
   const unique = ids.filter((id, i) => ids.indexOf(id) === i).slice(0, 3);
-  return withFallbacks(unique.map((id) => google(id)), FIRST_WORD_MS, 7_000, true);
+  return withFallbacks(unique.map((id) => google(id)), FIRST_WORD_MS, 4_500, true);
 }
 
 export function flamingoModel() {

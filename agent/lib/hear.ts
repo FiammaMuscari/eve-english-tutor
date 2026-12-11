@@ -63,7 +63,7 @@ export async function transcribeRecording(
   const { generateText } = await import("ai");
   const { text } = await generateText({
     model: listeningModel(),
-    ...quickCall(120, 15_000, signal),
+    ...quickCall(120, 9_000, signal),
     temperature: 0,
     system: lang === "es" ? SYSTEM_ES : SYSTEM,
     messages: [
@@ -121,7 +121,7 @@ export async function assessRecording(
   const tipLanguage = lang === "es" ? "English" : "neutral Latin American Spanish (tú, no regional slang)";
   const { output } = await generateText({
     model: listeningModel(),
-    ...quickCall(900, 15_000, signal),
+    ...quickCall(900, 9_000, signal),
     temperature: 0,
     output: Output.object({ schema }),
     system: [

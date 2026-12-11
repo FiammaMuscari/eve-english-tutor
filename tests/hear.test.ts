@@ -21,7 +21,7 @@ describe("the model as the ear: what its answer says was heard", () => {
     expect(said("I'm gonna grab a coffee, wanna come?", "im gonna grab a coffee wanna come").marks.every((m) => m !== null)).toBe(true);
     expect(said("Where'd you put the keys?", "where did you put the keys").marks.every((m) => m !== null)).toBe(true);
     const miss = said("The ship is big.", "the sheep is big");
-    expect(miss.marks[1]).toBeNull();
+    expect(miss.marks[1]).toBe(0.65); // amber: accent, not a miss
     expect(miss.confusions?.[0]).toMatchObject({ target: "ship", heard: "sheep", id: "i-ee" });
   });
 });
@@ -32,8 +32,9 @@ describe("Duolingo-style: the listener's verdict for each word becomes its color
 
   it("good is green, unsure amber, bad red, missing crossed out", () => {
     const a = judged("The ship is big.", [{ verdict: "good" }, { verdict: "bad", heardAs: "sheep" }, { verdict: "unsure", tip: "más corta" }, { verdict: "missing" }]);
-    expect(a.marks).toEqual([0.95, 0.3, 0.62, null]);
-    expect(a.score).toBeCloseTo((0.95 + 0.3 + 0.62) / 4);
+    // "ship" heard as "sheep" is the same word with an accent: amber, not red.
+    expect(a.marks).toEqual([0.95, 0.65, 0.7, null]);
+    expect(a.score).toBeCloseTo((0.95 + 0.65 + 0.7) / 4);
   });
 
   it("a word heard as another gets the sound rule's tip; otherwise the listener's own", () => {

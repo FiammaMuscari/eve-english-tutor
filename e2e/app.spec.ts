@@ -223,7 +223,7 @@ test("a word that came out as another one gets a tip about that sound", async ({
   await page.goto("/");
   await page.getByText("Pronunciar", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
-  await expect(page.locator(".attempt .w.bad")).toHaveText("ship", { timeout: 15_000 });
+  await expect(page.locator(".attempt .w.ok")).toHaveText("ship", { timeout: 15_000 }); // said with an accent: amber, it counts
   await expect(page.locator(".confusion")).toHaveText(/«ship» sonó como «sheep»: su i es corta/);
 });
 
