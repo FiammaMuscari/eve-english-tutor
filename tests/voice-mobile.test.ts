@@ -6,12 +6,12 @@ import { nextClockRuns, turnPause } from "../web/turn";
 
 describe("speech recognition errors", () => {
   it("explains a blocked mic", () => {
-    expect(recognitionMessage("not-allowed")).toMatch(/bloqueado/);
-    expect(recognitionMessage("service-not-allowed")).toMatch(/bloqueado/);
+    expect(recognitionMessage("not-allowed")).toMatch(/blocked/);
+    expect(recognitionMessage("service-not-allowed")).toMatch(/blocked/);
   });
 
   it("explains a busy or missing mic and a missing connection", () => {
-    expect(recognitionMessage("audio-capture")).toMatch(/micrófono/);
+    expect(recognitionMessage("audio-capture")).toMatch(/microphone/);
     expect(recognitionMessage("network")).toMatch(/internet/);
   });
 
