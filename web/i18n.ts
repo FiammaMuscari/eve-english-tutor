@@ -45,6 +45,7 @@ const EN: Record<string, string> = {
   "Toca el micrófono para responder 🎤": "Tap the mic to answer 🎤",
   "Escuché:": "I heard:",
   "Revisando cómo sonó…": "Checking how it sounded…",
+  "Preparando el oído preciso…": "Getting the precise ear ready…",
   "El oído preciso está ocupado: sigo con el del teléfono. Dila otra vez.": "The precise ear is busy: switching to your phone's. Say it again.",
   "Ver traducción": "Show translation",
   "Ocultar traducción": "Hide translation",

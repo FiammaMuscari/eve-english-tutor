@@ -27,11 +27,11 @@ test("Pronunciar hears what you really said: tree, not three", async ({ page, br
   // We open and close the mic ourselves: the fake mic loops the clip with no real pauses.
   await page.addInitScript(() => localStorage.setItem("flamingo.handsFree", "false"));
   await page.goto("/");
-  await page.getByText("Pronunciar", { exact: true }).click();
+  await page.getByText("Pronounce", { exact: true }).click();
   await page.getByRole("button", { name: /Flamingo/ }).first().click();
   await expect(page.locator(".phrase", { hasText: "three" }).first()).toBeVisible();
   // The one-time download, then the mic listens with the literal ear.
-  await expect(page.getByText(/Preparando el oído preciso/)).toHaveCount(0, { timeout: 200_000 });
+  await expect(page.getByText(/Getting the precise ear ready/)).toHaveCount(0, { timeout: 200_000 });
   const mic = page.locator("button.mic");
   await mic.click();
   await expect(page.locator("button.mic.on")).toBeVisible();

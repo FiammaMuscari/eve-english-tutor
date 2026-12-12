@@ -32,6 +32,6 @@ test("the server speaks: Kokoro streams a WAV clip", async ({ request, browserNa
 test("the app opens without errors", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: "Start talking with Flamingo" })).toBeVisible();
-  await page.getByRole("button", { name: "Mi progreso" }).click();
-  await expect(page.getByText(/Práctica: nivel \d+/)).toBeVisible();
+  await page.getByRole("button", { name: "My progress" }).click();
+  await expect(page.getByText(/Practice: level \d+/)).toBeVisible();
 });

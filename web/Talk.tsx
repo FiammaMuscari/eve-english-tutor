@@ -1469,7 +1469,7 @@ export function Talk({ active = true }: { active?: boolean }) {
               when there's nothing to say: the phrase never jumps. */}
           {!isMobile && (
             <span className="literal-status">
-              {literal.status === "loading" ? `Preparando el oído preciso… ${Math.round(literal.progress * 100)}%` : "\u00a0"}
+              {literal.status === "loading" ? `${tr("Preparando el oído preciso…")} ${Math.round(literal.progress * 100)}%` : "\u00a0"}
             </span>
           )}
           {drill ? (
