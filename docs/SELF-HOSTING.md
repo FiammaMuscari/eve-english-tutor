@@ -16,13 +16,18 @@ en esta PC (16 núcleos):
 | eve, Gemini, progreso | casi nada (espera respuestas de afuera) | — |
 
 Kokoro reparte el trabajo entre todos los núcleos: cada respuesta hablada suma ~13 s de CPU.
-Con 4 h al mes eso da unas 1.100 respuestas. En tu PC esa CPU es tuya y no tiene tope.
+Con 4 h al mes eso da unas 1.100 respuestas. En tu PC esa CPU es tuya y no tiene tope, y con el
+servidor de voz en la GPU (RTX 3070) la misma respuesta tarda **~0,3 s** y casi no usa CPU.
+
+Los celulares no generan voz: reciben el audio ya hecho (~280 kB por respuesta de 5 s). Generar
+Kokoro en el navegador funciona en computadoras con GPU (~3 s por respuesta, tras bajar 326 MB
+una vez), pero sin GPU tarda más de lo que dura el audio (~16 s), así que en celulares no sirve.
 
 ## Qué corre dónde
 
 | Parte | Dónde |
 |---|---|
-| Voz de Flamingo (Kokoro) | Tu PC. Las frases fijas son archivos pregrabados (no gastan CPU) |
+| Voz de Flamingo (Kokoro) | La GPU de tu PC (`voice-server/`, inglés); el español, la CPU de eve. Las frases fijas son archivos pregrabados |
 | Cerebro | Gemini, plan gratis (la PC solo espera la respuesta) |
 | Oído en los chats | El reconocedor de voz del navegador o el teléfono de cada usuario |
 | Oído en Pronunciar | Gemini; si está saturado, el reconocedor del teléfono |
@@ -36,8 +41,8 @@ Con 4 h al mes eso da unas 1.100 respuestas. En tu PC esa CPU es tuya y no tiene
 powershell -ExecutionPolicy Bypass -File scripts\start-live.ps1
 ```
 
-Construye la app, abre dos ventanas (eve en el puerto 3000 y la app en el 8080) y espera a que
-eve responda. Abre `http://localhost:8080` para probarlo.
+Construye la app, abre tres ventanas (voz en el 8000, eve en el 3000 y la app en el 8080) y
+espera a que eve responda. La primera vez el servidor de voz instala Python y baja los modelos. Abre `http://localhost:8080` para probarlo.
 
 ## Publicarlo con Tailscale Funnel (una sola vez)
 

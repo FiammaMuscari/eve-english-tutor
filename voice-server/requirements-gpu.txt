@@ -1,3 +1,9 @@
 # Optional: CUDA libraries so faster-whisper can use an NVIDIA GPU (server.py falls back to CPU).
 nvidia-cublas-cu12
 nvidia-cudnn-cu12==9.*
+# Kokoro on the GPU too (~0.3 s per reply instead of ~13 s of CPU): onnxruntime's CUDA build
+# and the CUDA runtime pieces it loads. start-voice.ps1 swaps out the CPU-only onnxruntime.
+onnxruntime-gpu==1.22.*
+nvidia-cuda-runtime-cu12
+nvidia-cufft-cu12
+nvidia-curand-cu12
