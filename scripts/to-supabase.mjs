@@ -2,13 +2,16 @@
 // Never overwrites: a row that already exists in Supabase stays as it is, so running it twice
 // is safe. At the end it counts what's in Supabase, to compare with the folder.
 //
-//   node scripts/to-supabase.mjs [folder]        (default: .data/live)
+//   node scripts/to-supabase.mjs [folder]            (default: .data/live)
+//   node scripts/to-supabase.mjs [folder] --replace  the folder wins: updates rows that changed
+//                                                    (only right before a server switches to Supabase)
 //
 // Reads SUPABASE_URL and SUPABASE_SECRET_KEY from the environment or .env.local (never prints them).
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
-const folder = path.resolve(process.argv[2] ?? ".data/live");
+const replace = process.argv.includes("--replace");
+const folder = path.resolve(process.argv.slice(2).find((a) => !a.startsWith("--")) ?? ".data/live");
 if (existsSync(".env.local")) {
   for (const line of readFileSync(".env.local", "utf8").split(/\r?\n/)) {
     const m = /^(SUPABASE_URL|SUPABASE_SECRET_KEY)=(.*)$/.exec(line.trim());
@@ -40,7 +43,7 @@ console.log(`En la carpeta: ${docs.filter((d) => d.path.startsWith("learners/"))
 for (let i = 0; i < docs.length; i += 100) {
   const res = await fetch(`${url}/rest/v1/flamingo_docs`, {
     method: "POST",
-    headers: { ...headers, prefer: "resolution=ignore-duplicates,return=minimal" },
+    headers: { ...headers, prefer: `resolution=${replace ? "merge-duplicates" : "ignore-duplicates"},return=minimal` },
     body: JSON.stringify(docs.slice(i, i + 100)),
   });
   if (!res.ok) {
