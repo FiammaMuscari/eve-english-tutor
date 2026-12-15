@@ -1,15 +1,13 @@
 name: CI
 
 # Every push and pull request: typecheck, unit tests, builds, and the app in every browser engine
-# and on phones and tablets (Chrome, Firefox, Safari, Android, iPhone, iPad).
-# Pushes to main then deploy to Vercel and check the live site in every browser again.
-# Every night: the live site in every browser, plus the eve conversation evals with the real model.
+# and on phones and tablets (Chrome, Firefox, Safari, Android, iPhone, iPad). Nothing here touches
+# the live app: Flamingo now runs on the owner's PC (docs/SELF-HOSTING.md), so CI never spends its
+# CPU or makes it speak. The conversation evals with the real model run only when started by hand.
 on:
   push:
     branches: [main]
   pull_request:
-  schedule:
-    - cron: "0 9 * * *" # every day, 06:00 in Buenos Aires
   workflow_dispatch:
     inputs:
       repeat:
@@ -80,77 +78,10 @@ jobs:
           path: playwright-report
           retention-days: 7
 
-  deploy:
-    name: Deploy to Vercel
-    needs: [check, browsers]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-    steps:
-      - name: Skip without a Vercel token
-        if: env.VERCEL_TOKEN == ''
-        run: echo "::warning::Add the VERCEL_TOKEN repository secret to deploy from CI (vercel.com/account/tokens)."
-      - uses: actions/checkout@v4
-        if: env.VERCEL_TOKEN != ''
-      - uses: actions/setup-node@v4
-        if: env.VERCEL_TOKEN != ''
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm ci
-        if: env.VERCEL_TOKEN != ''
-      # eve deploy drives the Vercel CLI, which the runner doesn't have.
-      - run: npm i -g vercel@latest
-        if: env.VERCEL_TOKEN != ''
-      - name: eve deploy
-        if: env.VERCEL_TOKEN != ''
-        run: npx eve deploy --non-interactive --yes --project eve-english-tutor ${{ vars.VERCEL_TEAM && format('--team {0}', vars.VERCEL_TEAM) || '' }}
-
-  live:
-    name: Live site (${{ matrix.name }})
-    needs: deploy
-    # After a deploy, and every night (a broken model, quota or voice shows up here).
-    if: always() && (needs.deploy.result == 'success' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: Chrome + Android
-            install: chromium
-            projects: --project=chrome --project=android
-          - name: Firefox
-            install: firefox
-            projects: --project=firefox
-          - name: Safari + iPhone + iPad
-            install: webkit
-            projects: --project=safari --project=iphone --project=iphone-se --project=ipad
-    env:
-      E2E_BASE_URL: ${{ vars.SITE_URL || 'https://eve-english-tutor.vercel.app' }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 26
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps ${{ matrix.install }}
-      - name: The deployed app in the browser (all browser tests, plus the real server checks)
-        run: npx playwright test ${{ matrix.projects }}
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: live-report-${{ matrix.install }}
-          path: playwright-report
-          retention-days: 7
-
   evals:
     name: Conversation evals (real model)
     needs: check
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:

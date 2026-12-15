@@ -52,10 +52,10 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
 |---|---|---|
 | 🧠 **Brain** | Gemini free tier (`gemini-3.5-flash-lite`; when a model is busy it moves to the next free Gemini model and skips busy ones for a minute) | Gemini, or Ollama `qwen3:8b` on your GPU |
 | 👂 **Speech → text** | The browser's speech recognition (Chrome, Edge, Safari). In pronunciation practice on phones, the model itself listens to the short recording: it hears a learner's accent far better | Whisper `large-v3-turbo`, which also scores each word |
-| 🗣️ **Text → speech** | Kokoro, a studio-like voice. Fixed lines (every practice phrase) are **recorded ahead of time** and play at once; replies are generated inside the app's Vercel function (`kokoro-js`) and streamed sentence by sentence. The device voice is only a fallback. For learners of Spanish, the same model speaks Spanish ([how](agent/lib/spanish-sounds.ts)) | Kokoro on the local voice server |
-| 💾 **Progress** | A private Vercel Blob store (free on Hobby), one progress per visitor, with safe concurrent writes | JSON files in `.data/` |
+| 🗣️ **Text → speech** | Kokoro, a studio-like voice. Fixed lines (every practice phrase) are **recorded ahead of time** and play at once; replies are generated on the server (`kokoro-js`) and streamed sentence by sentence. The device voice is only a fallback. For learners of Spanish, the same model speaks Spanish ([how](agent/lib/spanish-sounds.ts)) | Kokoro on the local voice server |
+| 💾 **Progress** | JSON files on the host, one per visitor (a private Vercel Blob store when deployed on Vercel) | JSON files in `.data/` |
 | 📱 **App** | Installable PWA, opens offline | Same |
-| 🚀 **Hosting and CI** | Vercel Hobby and GitHub Actions | `npm run dev` |
+| 🚀 **Hosting and CI** | eve self-hosted on the author's PC, public through Tailscale Funnel ([why and how](docs/SELF-HOSTING.md)); GitHub Actions runs the tests | `npm run dev` |
 
 `FLAMINGO_MODEL_PROVIDER` picks the brain (`gemini`, `ollama` or `gateway`); see
 [`.env.example`](.env.example). eve's default `web_search` tool is off: Google's search grounding
@@ -142,8 +142,8 @@ the next time you open it.
 | Channels | A custom `flamingo` channel in the same server: progress API, phrases, tips, translation, speech scores, and the **Kokoro voice streamed sentence by sentence** | [`agent/channels/flamingo.ts`](agent/channels/flamingo.ts) |
 | Sessions and streaming | Durable conversations streamed to the app, with retries when the free model is busy | eve runtime |
 | React client | The app talks to the agent with `useEveAgent` (`eve/react`), served by `eveVite()` | [`web/`](web), [`vite.config.ts`](vite.config.ts) |
-| Evals | Real conversations for every topic, checked on every nightly run | [`evals/`](evals) |
-| Deploy | `eve deploy` to Vercel, by hand or from CI | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) |
+| Evals | Real conversations for every topic, run by hand from CI | [`evals/`](evals) |
+| Deploy | `eve build` + `eve start` on the author's PC (self-hosting); `eve deploy` to Vercel still works | [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md) |
 
 ```mermaid
 flowchart LR
