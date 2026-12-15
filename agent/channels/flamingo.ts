@@ -16,7 +16,9 @@ import {
   updateData,
 } from "../lib/store";
 import { clampSpeed, isVoiceId, loadKokoro, SPANISH_VOICE, synthesizeWav } from "../lib/tts";
+import { audioType, wavToMp3 } from "../lib/mp3";
 import { cachedClip, clipKey, saveClip } from "../lib/voice-cache";
+import { fairQueue } from "../lib/voice-queue";
 
 /**
  * Flamingo's own HTTP routes, used by the web app:
@@ -50,14 +52,39 @@ function voiceOptions(body: { voice?: unknown; speed?: unknown }) {
 /** The language Flamingo speaks to this caller: Spanish to those learning it, English otherwise. */
 const speaks = (request: Request) => (learningOf(request) === "es" ? ("es" as const) : ("en" as const));
 
-/** One clip as WAV: saved on disk once made, so the same line is never made twice. */
-async function speechClip(text: string, voice: string, speed: number, lang: "en" | "es" = "en"): Promise<ArrayBuffer> {
-  const key = clipKey(lang, lang === "es" ? SPANISH_VOICE : voice, speed, text);
+export type ClipFormat = "wav" | "mp3";
+const formatOf = (body: { format?: unknown }): ClipFormat => (body.format === "mp3" ? "mp3" : "wav");
+
+/** Clips being made, in a fair order when several learners talk at once (lib/voice-queue.ts). */
+let gpuUp = false;
+const voiceLine = fairQueue(() => (gpuUp ? 2 : 1));
+
+/**
+ * One clip (WAV, or MP3 for apps that ask: ~10x smaller). Saved on disk once made, so the same
+ * line is never made twice. `index` is the sentence's place in its reply: first ones go first.
+ */
+async function speechClip(
+  text: string,
+  voice: string,
+  speed: number,
+  lang: "en" | "es" = "en",
+  format: ClipFormat = "wav",
+  index = 0,
+  signal?: AbortSignal,
+): Promise<ArrayBuffer> {
+  const key = clipKey(lang, lang === "es" ? SPANISH_VOICE : voice, speed, format === "mp3" ? `mp3|${text}` : text);
   const saved = await cachedClip(key);
   if (saved) return saved;
-  const wav = await makeClip(text, voice, speed, lang);
-  void saveClip(key, wav);
-  return wav;
+  const clip = await voiceLine.add(
+    index,
+    async () => {
+      const wav = await makeClip(text, voice, speed, lang);
+      return format === "mp3" ? wavToMp3(wav) : wav;
+    },
+    signal,
+  );
+  void saveClip(key, clip);
+  return clip;
 }
 
 /** Makes a clip: the voice server on this PC when it runs (GPU, fastest), else Kokoro here. */
@@ -78,7 +105,10 @@ async function makeClip(text: string, voice: string, speed: number, lang: "en" |
 let localCheck = { at: 0, up: Promise.resolve(false) };
 function localVoiceServer() {
   if (process.env.VERCEL && !process.env.KOKORO_URL) return Promise.resolve(false);
-  if (Date.now() - localCheck.at > 30_000) localCheck = { at: Date.now(), up: reachable(`${kokoroUrl()}/health`) };
+  if (Date.now() - localCheck.at > 30_000) {
+    localCheck = { at: Date.now(), up: reachable(`${kokoroUrl()}/health`) };
+    void localCheck.up.then((up) => (gpuUp = up));
+  }
   return localCheck.up;
 }
 
@@ -362,30 +392,33 @@ export default defineChannel({
       }
     }),
 
-    // Text → speech, one reply at a time. Body: { parts: string[], voice?, speed? } (the reply split
+    // Text → speech, one reply at a time. Body: { parts: string[], voice?, speed?, format? ("mp3") } (the reply split
     // into clips, and the app's sound settings). Streams each clip as soon as it's made, framed as
-    // a 4-byte length + WAV, so the next clip is being made while the app plays this one: no
+    // a 4-byte length + clip (WAV, or MP3 when asked), so the next clip is being made while the app plays this one: no
     // pause between sentences, and one request keeps the whole reply on the same warm server.
     POST("/eve/v1/flamingo/tts-stream", async (request) => {
-      const body = (await request.json()) as { parts?: unknown; voice?: unknown; speed?: unknown };
+      const body = (await request.json()) as { parts?: unknown; voice?: unknown; speed?: unknown; format?: unknown };
       const parts = (Array.isArray(body.parts) ? body.parts : [])
         .filter((p): p is string => typeof p === "string" && p.trim().length > 0)
         .slice(0, 20)
         .map((p) => p.trim().slice(0, 600));
       if (!parts.length) return new Response("No text", { status: 400 });
       const { voice, speed } = voiceOptions(body);
-      let cancelled = false;
+      const format = formatOf(body);
+      const stop = new AbortController();
+      request.signal?.addEventListener("abort", () => stop.abort(), { once: true });
       const stream = new ReadableStream<Uint8Array>({
         async start(controller) {
-          for (const text of parts) {
-            if (cancelled) return;
+          for (const [index, text] of parts.entries()) {
+            if (stop.signal.aborted) return;
             try {
-              const wav = new Uint8Array(await speechClip(text, voice, speed, speaks(request)));
+              const wav = new Uint8Array(await speechClip(text, voice, speed, speaks(request), format, index, stop.signal));
               const head = new Uint8Array(4);
               new DataView(head.buffer).setUint32(0, wav.byteLength);
               controller.enqueue(head);
               controller.enqueue(wav);
             } catch (err) {
+              if (stop.signal.aborted) return;
               console.error("[flamingo] Kokoro failed", err);
               controller.error(err);
               return;
@@ -394,7 +427,7 @@ export default defineChannel({
           controller.close();
         },
         cancel() {
-          cancelled = true; // the learner stopped Flamingo: don't make the rest
+          stop.abort(); // the learner stopped Flamingo: don't make the rest (and leave the line)
         },
       });
       return new Response(stream, { headers: { "content-type": "application/octet-stream", "cache-control": "no-store" } });
@@ -402,13 +435,13 @@ export default defineChannel({
 
     // Text → speech for one clip. Body: { text, voice?, speed? }. Returns WAV.
     POST("/eve/v1/flamingo/tts", async (request) => {
-      const body = (await request.json()) as { text?: unknown; voice?: unknown; speed?: unknown };
+      const body = (await request.json()) as { text?: unknown; voice?: unknown; speed?: unknown; format?: unknown };
       const text = typeof body.text === "string" ? body.text.trim().slice(0, 600) : "";
       if (!text) return new Response("No text", { status: 400 });
       const { voice, speed } = voiceOptions(body);
       try {
-        const wav = await speechClip(text, voice, speed, speaks(request));
-        return new Response(wav, { headers: { "content-type": "audio/wav", "cache-control": "no-store" } });
+        const clip = await speechClip(text, voice, speed, speaks(request), formatOf(body), 0, request.signal);
+        return new Response(clip, { headers: { "content-type": audioType(clip), "cache-control": "no-store" } });
       } catch (err) {
         console.error("[flamingo] Kokoro failed", err);
         return new Response("The voice isn't available right now", { status: 503 });

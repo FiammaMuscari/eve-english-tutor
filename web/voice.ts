@@ -813,7 +813,7 @@ function within<T>(promise: Promise<T>, ms: number, onTimeout: () => void): Prom
  * heard come from memory; the rest arrive in one streamed request (4-byte length + WAV each), so
  * the server makes the next clip while this one plays. Each clip may take at most `waitMs`.
  */
-async function* serverClips(parts: string[], sound: Sound, signal: AbortSignal, waitMs = 12_000) {
+async function* serverClips(parts: string[], sound: Sound, signal: AbortSignal, waitMs = 12_000, firstMs = waitMs) {
   let i = 0;
   // Clips already here, and lines recorded ahead of time (a small file from the CDN: no waiting
   // for the server to make them).
@@ -824,16 +824,19 @@ async function* serverClips(parts: string[], sound: Sound, signal: AbortSignal, 
   }
   if (i === parts.length) return;
   const rest = parts.slice(i);
+  // The first clip gets less time: if the voice is that slow, the device's voice speaks instead.
+  let wait = firstMs;
   const abort = new AbortController();
   signal.addEventListener("abort", () => abort.abort(), { once: true });
   const res = await within(
     fetch("/eve/v1/flamingo/tts-stream", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ parts: rest, voice: sound.voice, speed: sound.speed }),
+      // MP3: ~10x smaller than WAV, so it arrives fast on mobile data.
+      body: JSON.stringify({ parts: rest, voice: sound.voice, speed: sound.speed, format: "mp3" }),
       signal: abort.signal,
     }),
-    waitMs,
+    wait,
     () => abort.abort(),
   );
   if (!res.ok || !res.body) throw new Error(`The voice answered ${res.status}`);
@@ -845,14 +848,18 @@ async function* serverClips(parts: string[], sound: Sound, signal: AbortSignal, 
         if (buf.length >= 4) {
           const len = new DataView(buf.buffer, buf.byteOffset, 4).getUint32(0);
           if (buf.length >= 4 + len) {
-            const blob = new Blob([buf.slice(4, 4 + len)], { type: "audio/wav" });
+            const bytes = buf.slice(4, 4 + len);
+            // An older server answers WAV ("RIFF…"); this one MP3.
+            const wav = bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46;
+            const blob = new Blob([bytes], { type: wav ? "audio/wav" : "audio/mpeg" });
             buf = buf.slice(4 + len);
             remember(clipKey(text, sound), blob);
+            wait = waitMs;
             yield blob;
             break;
           }
         }
-        const { value, done } = await within(reader.read(), waitMs, () => abort.abort());
+        const { value, done } = await within(reader.read(), wait, () => abort.abort());
         if (done) throw new Error("The voice stopped early");
         const joined = new Uint8Array(buf.length + value.length);
         joined.set(buf);
@@ -864,6 +871,9 @@ async function* serverClips(parts: string[], sound: Sound, signal: AbortSignal, 
     abort.abort(); // stopped midway (or done): the server stops making clips nobody will hear
   }
 }
+
+/** How long the first clip of a reply may take before the device's voice speaks instead. */
+const FIRST_CLIP_MS = 4_000;
 
 /** Loads Kokoro on the server while the learner picks a topic. */
 export function warmUpVoice() {
@@ -884,7 +894,7 @@ async function speakNow(lines: string[], useServer: boolean, gen: number, onStar
     // Two tries (see speakParts): Kokoro stays the voice unless the server is really gone.
     for (let attempt = 0; attempt < 2; attempt++)
       try {
-        for await (const blob of serverClips(parts.slice(spoken), sound, halt.signal)) {
+        for await (const blob of serverClips(parts.slice(spoken), sound, halt.signal, 12_000, spoken ? 12_000 : FIRST_CLIP_MS)) {
           if (stopped()) {
             halt.abort();
             return;
@@ -895,6 +905,12 @@ async function speakNow(lines: string[], useServer: boolean, gen: number, onStar
         return;
       } catch (err) {
         if (stopped()) return;
+        // Nothing heard yet and the voice is slow (busy or waking up): the device's voice answers
+        // now instead of leaving the learner in silence. Kokoro is back on the next reply.
+        if (!spoken) {
+          console.warn("Kokoro was slow to start; the device voice says this reply", err);
+          break;
+        }
         if (attempt) console.warn("Kokoro didn't answer in time; the device voice says the rest", err);
       }
     clean = parts.slice(spoken).join(" ");

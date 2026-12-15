@@ -7,6 +7,11 @@
 #
 # Learner progress lives in .data/live (back it up now and then). To make it public, run
 # `tailscale funnel --bg 8080` once (Tailscale Funnel, free): it keeps working after restarts.
+#
+# -Shared: the PC becomes the second server next to the Hugging Face Space (docs/HOSTING.md):
+# progress in Supabase (SUPABASE_URL and SUPABASE_SECRET_KEY in .env.local), and Ollama on this
+# PC as the last backup brain.
+param([switch]$Shared)
 $root = Split-Path $PSScriptRoot -Parent
 Set-Location $root
 
@@ -35,6 +40,7 @@ if (-not (Test-Port 3000)) {
 Set-Location '$root'
 `$env:FLAMINGO_DATA_DIR = '$data'
 `$env:NODE_ENV = 'production'
+$(if ($Shared) { "`$env:FLAMINGO_STORAGE = 'supabase'; `$env:OLLAMA_BASE_URL = 'http://localhost:11434/v1'" })
 npx eve start --port 3000 --host 127.0.0.1
 "@
 }

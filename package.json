@@ -24,6 +24,7 @@
   "dependencies": {
     "@ai-sdk/google": "^4.0.133",
     "@ai-sdk/openai-compatible": "^3.0.100",
+    "@breezystack/lamejs": "^1.2.7",
     "@huggingface/transformers": "^3.8.1",
     "@vercel/blob": "^2.9.0",
     "@vercel/connect": "2.9.2",

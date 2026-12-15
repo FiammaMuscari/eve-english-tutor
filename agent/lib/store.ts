@@ -3,6 +3,7 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CEFR, estimateLevel, type Cefr, type SpeechSample } from "./proficiency";
 import { dueOn, isLearned, recall, usedTerm, type Reviewable } from "./review";
+import { getDoc, putDoc, setDoc, usesSupabase } from "./supabase";
 
 /**
  * Flamingo's learning data: mistakes, vocabulary, sessions, daily challenges and weekly plans.
@@ -279,8 +280,8 @@ export function learningOf(source: Parameters<typeof learnerOf>[0]): "en" | "es"
 }
 
 /** No learner: the single file from before visitors had their own (tests and old data only). */
-const dataFile = (learner?: string) =>
-  learner === undefined ? path.join(dataDir(), "flamingo.json") : path.join(dataDir(), "learners", `${learnerKey(learner)}.json`);
+const docPath = (learner?: string) => (learner === undefined ? "flamingo.json" : `learners/${learnerKey(learner)}.json`);
+const dataFile = (learner?: string) => path.join(dataDir(), docPath(learner));
 
 /**
  * On Vercel, the progress lives in one private Vercel Blob when a store is connected (durable,
@@ -291,7 +292,7 @@ const dataFile = (learner?: string) =>
 export const BLOB_PATH = "flamingo/progress.json";
 const blobPath = (learner?: string) => (learner === undefined ? BLOB_PATH : `flamingo/learners/${learnerKey(learner)}.json`);
 export function usesBlob() {
-  if (process.env.FLAMINGO_DATA_DIR) return false;
+  if (process.env.FLAMINGO_DATA_DIR || usesSupabase()) return false;
   if (!process.env.VERCEL && process.env.FLAMINGO_STORAGE !== "blob") return false;
   return Boolean(process.env.BLOB_READ_WRITE_TOKEN || (process.env.BLOB_STORE_ID && process.env.VERCEL_OIDC_TOKEN));
 }
@@ -299,6 +300,10 @@ export function usesBlob() {
 type Stored = { data: FlamingoData; etag?: string };
 
 async function readStored(learner?: string): Promise<Stored> {
+  if (usesSupabase()) {
+    const found = await getDoc<FlamingoData>(docPath(learner));
+    return found ? { data: { ...empty(), ...found.body }, etag: String(found.version) } : { data: empty() };
+  }
   if (!usesBlob()) {
     try {
       return { data: { ...empty(), ...JSON.parse(await readFile(dataFile(learner), "utf8")) } };
@@ -317,6 +322,7 @@ async function readStored(learner?: string): Promise<Stored> {
 
 /** Writes only if nobody else wrote since we read (ETag); false means "read again and retry". */
 async function writeStored(data: FlamingoData, etag?: string, learner?: string): Promise<boolean> {
+  if (usesSupabase()) return putDoc(docPath(learner), data, etag === undefined ? undefined : Number(etag));
   if (!usesBlob()) {
     const file = dataFile(learner);
     await mkdir(path.dirname(file), { recursive: true });
@@ -345,6 +351,7 @@ async function writeStored(data: FlamingoData, etag?: string, learner?: string):
 /** A small JSON document next to the progress files (an account's pointer to its learner). */
 export async function readDoc<T>(relative: string): Promise<T | null> {
   try {
+    if (usesSupabase()) return (await getDoc<T>(relative))?.body ?? null;
     if (!usesBlob()) return JSON.parse(await readFile(path.join(dataDir(), relative), "utf8")) as T;
     const { get } = await import("@vercel/blob");
     const found = await get(`flamingo/${relative}`, { access: "private", useCache: false });
@@ -356,6 +363,7 @@ export async function readDoc<T>(relative: string): Promise<T | null> {
 }
 
 export async function writeDoc(relative: string, doc: unknown) {
+  if (usesSupabase()) return setDoc(relative, doc);
   if (!usesBlob()) {
     const file = path.join(dataDir(), relative);
     await mkdir(path.dirname(file), { recursive: true });

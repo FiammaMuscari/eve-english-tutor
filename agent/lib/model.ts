@@ -42,6 +42,39 @@ const GEMINI_FALLBACKS = [
   "gemini-flash-latest",
 ];
 
+// Groq's free tier: its own daily quota, and very fast. Tried when every Gemini model is busy.
+const GROQ_MODELS = ["llama-3.3-70b-versatile", "llama-3.1-8b-instant"];
+
+/**
+ * Backups after Gemini, all free: Groq (GROQ_API_KEY; GROQ_MODELS overrides the list), then
+ * Ollama on the PC when OLLAMA_BASE_URL is set (the PC's own server sets it; the Space can't
+ * reach it). With many learners at once, Gemini's per-minute limit is what runs out first.
+ */
+export function backupModels(): LanguageModelV4[] {
+  const out: LanguageModelV4[] = [];
+  if (process.env.GROQ_API_KEY) {
+    const groq = createOpenAICompatible({
+      name: "groq",
+      baseURL: "https://api.groq.com/openai/v1",
+      apiKey: process.env.GROQ_API_KEY,
+      includeUsage: true,
+    });
+    const list = (process.env.GROQ_MODELS ?? "").split(",").map((m) => m.trim()).filter(Boolean);
+    // Groq's Llama models reject `reasoning_effort` (sent for reasoning: "none"): leave it out.
+    const plain = (id: string) =>
+      wrapLanguageModel({
+        model: groq(id) as LanguageModelV4,
+        middleware: { specificationVersion: "v4", transformParams: async ({ params }) => ({ ...params, reasoning: undefined }) },
+      });
+    for (const id of list.length ? list : GROQ_MODELS) out.push(plain(id));
+  }
+  if (process.env.OLLAMA_BASE_URL) {
+    const ollama = createOpenAICompatible({ name: "ollama", baseURL: process.env.OLLAMA_BASE_URL, includeUsage: true });
+    out.push(ollama(process.env.OLLAMA_MODEL ?? "qwen3:8b") as LanguageModelV4);
+  }
+  return out;
+}
+
 /** Models that just said "busy": skipped to the back of the line for a minute. */
 const BUSY_MS = 60_000;
 const busyUntil = new Map<string, number>();
@@ -264,7 +297,7 @@ export function flamingoModel() {
     const ids = [process.env.GEMINI_MODEL ?? GEMINI_MODEL, ...GEMINI_FALLBACKS];
     const unique = ids.filter((id, i) => ids.indexOf(id) === i);
     return {
-      model: withFallbacks(unique.map((id) => google(id))),
+      model: withFallbacks([...unique.map((id) => google(id)), ...backupModels()]),
       modelContextWindowTokens: 1_000_000,
       // Gemini 3 models "think" before answering unless told not to: seconds of silence in a
       // spoken chat. The SDK maps this to each model's lowest setting (budget 0 or "minimal").

@@ -199,3 +199,16 @@ describe("withFallbacks: a side call that hangs hands over too", () => {
     expect(text).toBe("done");
   });
 });
+
+describe("backup models after Gemini", () => {
+  it("adds Groq and the PC's Ollama only when they are set up", async () => {
+    const { backupModels } = await import("../agent/lib/model");
+    vi.stubEnv("GROQ_API_KEY", "");
+    vi.stubEnv("OLLAMA_BASE_URL", "");
+    expect(backupModels()).toEqual([]);
+    vi.stubEnv("GROQ_API_KEY", "gsk_test");
+    vi.stubEnv("OLLAMA_BASE_URL", "http://localhost:11434/v1");
+    expect(backupModels().map((m) => m.modelId)).toEqual(["llama-3.3-70b-versatile", "llama-3.1-8b-instant", "qwen3:8b"]);
+    vi.unstubAllEnvs();
+  });
+});

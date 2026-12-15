@@ -1,0 +1,14 @@
+node_modules
+.data
+.env*
+.eve
+.output
+.vercel
+dist
+test-results
+playwright-report
+voice-server/.venv
+voice-server/models
+e2e
+evals
+.git
