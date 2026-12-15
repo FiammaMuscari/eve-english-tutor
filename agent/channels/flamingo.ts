@@ -15,7 +15,8 @@ import {
   today,
   updateData,
 } from "../lib/store";
-import { clampSpeed, isVoiceId, loadKokoro, synthesizeWav } from "../lib/tts";
+import { clampSpeed, isVoiceId, loadKokoro, SPANISH_VOICE, synthesizeWav } from "../lib/tts";
+import { cachedClip, clipKey, saveClip } from "../lib/voice-cache";
 
 /**
  * Flamingo's own HTTP routes, used by the web app:
@@ -49,8 +50,18 @@ function voiceOptions(body: { voice?: unknown; speed?: unknown }) {
 /** The language Flamingo speaks to this caller: Spanish to those learning it, English otherwise. */
 const speaks = (request: Request) => (learningOf(request) === "es" ? ("es" as const) : ("en" as const));
 
-/** One clip as WAV: the voice server on this PC when it runs (GPU, fastest), else Kokoro here. */
+/** One clip as WAV: saved on disk once made, so the same line is never made twice. */
 async function speechClip(text: string, voice: string, speed: number, lang: "en" | "es" = "en"): Promise<ArrayBuffer> {
+  const key = clipKey(lang, lang === "es" ? SPANISH_VOICE : voice, speed, text);
+  const saved = await cachedClip(key);
+  if (saved) return saved;
+  const wav = await makeClip(text, voice, speed, lang);
+  void saveClip(key, wav);
+  return wav;
+}
+
+/** Makes a clip: the voice server on this PC when it runs (GPU, fastest), else Kokoro here. */
+async function makeClip(text: string, voice: string, speed: number, lang: "en" | "es"): Promise<ArrayBuffer> {
   // Spanish (for learners of Spanish) is always made here: see synthesizeWav.
   if (lang === "en" && (await localVoiceServer())) {
     const res = await fetch(`${kokoroUrl()}/v1/audio/speech`, {
