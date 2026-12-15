@@ -14,7 +14,12 @@ interface Job {
   signal?: AbortSignal;
 }
 
-export function fairQueue(slots: () => number = () => 1) {
+/**
+ * `gapMs`: a pause after each clip before picking the next. Kokoro keeps the server busy while it
+ * works, so a new learner's request only gets read in a pause: without one, the reply already
+ * being spoken would take every turn and the others would wait for all of it.
+ */
+export function fairQueue(slots: () => number = () => 1, gapMs = 0) {
   const waiting: Job[] = [];
   let running = 0;
   let seq = 0;
@@ -37,8 +42,13 @@ export function fairQueue(slots: () => number = () => 1) {
         .run()
         .then(job.resolve, job.reject)
         .finally(() => {
-          running--;
-          next();
+          // The slot stays taken during the pause, so a clip added meanwhile waits its turn too.
+          const free = () => {
+            running--;
+            next();
+          };
+          if (gapMs > 0) setTimeout(free, gapMs);
+          else free();
         });
     }
   }

@@ -57,7 +57,7 @@ const formatOf = (body: { format?: unknown }): ClipFormat => (body.format === "m
 
 /** Clips being made, in a fair order when several learners talk at once (lib/voice-queue.ts). */
 let gpuUp = false;
-const voiceLine = fairQueue(() => (gpuUp ? 2 : 1));
+const voiceLine = fairQueue(() => (gpuUp ? 2 : 1), 40);
 
 /**
  * One clip (WAV, or MP3 for apps that ask: ~10x smaller). Saved on disk once made, so the same
