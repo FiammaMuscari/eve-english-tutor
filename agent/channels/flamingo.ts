@@ -65,6 +65,7 @@ const voiceFrom = () => process.env.FLAMINGO_VOICE_FROM?.trim().replace(/\/+$/, 
 async function fromPc(request: Request, path: string, body?: unknown): Promise<Response | null> {
   const base = voiceFrom();
   if (!base) return null;
+  const started = Date.now();
   const wait = new AbortController();
   const timer = setTimeout(() => wait.abort(), 8_000); // until the answer starts: ~1 s warm, 3-5 s after a quiet spell
   request.signal?.addEventListener("abort", () => wait.abort(), { once: true });
@@ -80,6 +81,8 @@ async function fromPc(request: Request, path: string, body?: unknown): Promise<R
       console.warn(`[flamingo] voice PC answered ${res.status} for ${path}`);
       return null;
     }
+    // One line per voice request in Vercel's logs: the way to see that the PC is doing the talking.
+    console.info(`[flamingo] voice from the PC: ${path.split("/").pop()} in ${Date.now() - started} ms`);
     return new Response(res.body, {
       headers: { "content-type": res.headers.get("content-type") ?? "application/octet-stream", "cache-control": "no-store" },
     });
