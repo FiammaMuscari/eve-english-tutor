@@ -20,6 +20,8 @@ let model: Promise<KokoroTTS> | null = null;
 
 /** Loads the model (downloads it on a cold server: ~310 MB from Hugging Face, a few seconds). */
 export function loadKokoro() {
+  // Never on Vercel: Kokoro's CPU work is what paused the account (see agent/channels/flamingo.ts).
+  if (process.env.VERCEL) return Promise.reject(new Error("Kokoro never runs on Vercel"));
   model ??= (async () => {
     const [{ KokoroTTS }, { env }] = await Promise.all([import("kokoro-js"), import("@huggingface/transformers")]);
     // node_modules is read-only on Vercel: keep the downloaded model in the writable temp dir.

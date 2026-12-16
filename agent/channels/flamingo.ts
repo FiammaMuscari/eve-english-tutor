@@ -4,6 +4,7 @@ import {
   cleanVocab,
   deviceAuth,
   GUEST,
+  LEARNER_HEADER,
   learnerKey,
   learnerOf,
   learningOf,
@@ -52,6 +53,41 @@ function voiceOptions(body: { voice?: unknown; speed?: unknown }) {
 /** The language Flamingo speaks to this caller: Spanish to those learning it, English otherwise. */
 const speaks = (request: Request) => (learningOf(request) === "es" ? ("es" as const) : ("en" as const));
 
+/**
+ * The lock: on Vercel, Kokoro never runs (making the voice on its CPU is what paused the account
+ * in December 2026). The voice comes from the PC (FLAMINGO_VOICE_FROM: its public address, whose
+ * GPU makes a reply in ~0.3 s); when the PC doesn't answer, the app speaks with the device's voice.
+ */
+const kokoroHere = () => !process.env.VERCEL;
+const voiceFrom = () => process.env.FLAMINGO_VOICE_FROM?.trim().replace(/\/+$/, "") || null;
+
+/** Sends a voice request on to the PC and streams its answer back; null when the PC doesn't answer. */
+async function fromPc(request: Request, path: string, body?: unknown): Promise<Response | null> {
+  const base = voiceFrom();
+  if (!base) return null;
+  const wait = new AbortController();
+  const timer = setTimeout(() => wait.abort(), 4_000); // until the answer starts
+  request.signal?.addEventListener("abort", () => wait.abort(), { once: true });
+  try {
+    const res = await fetch(`${base}${path}`, {
+      method: body === undefined ? "GET" : "POST",
+      headers: { "content-type": "application/json", [LEARNER_HEADER]: request.headers.get(LEARNER_HEADER) ?? "" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: wait.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok || !res.body) return null;
+    return new Response(res.body, {
+      headers: { "content-type": res.headers.get("content-type") ?? "application/octet-stream", "cache-control": "no-store" },
+    });
+  } catch {
+    clearTimeout(timer);
+    return null;
+  }
+}
+
+const NO_VOICE = () => new Response("La voz natural no está disponible ahora", { status: 503 });
+
 export type ClipFormat = "wav" | "mp3";
 const formatOf = (body: { format?: unknown }): ClipFormat => (body.format === "mp3" ? "mp3" : "wav");
 
@@ -98,6 +134,7 @@ async function makeClip(text: string, voice: string, speed: number, lang: "en" |
     }).catch(() => null);
     if (res?.ok) return res.arrayBuffer();
   }
+  if (!kokoroHere()) throw new Error("Kokoro never runs on Vercel");
   return synthesizeWav(text, voice, speed, lang);
 }
 
@@ -301,10 +338,16 @@ export default defineChannel({
     }),
 
     GET("/eve/v1/flamingo/voice-status", async () => {
+      const { provider } = await import("../lib/model");
+      if (!kokoroHere()) {
+        // On Vercel: the natural voice only while the PC answers; otherwise the device's voice.
+        const pc = voiceFrom();
+        const up = pc ? await reachable(`${pc}/eve/v1/health`) : false;
+        return Response.json({ stt: false, sttCloud: provider() !== "ollama", tts: up, ttsEngine: "local" });
+      }
       const [stt, local] = await Promise.all([reachable(`${whisperUrl()}/health`), localVoiceServer()]);
       // Speech always works: the voice server on this PC, or Kokoro inside this server.
       // sttCloud: the model itself can transcribe a recording (Gemini hears audio; a local Ollama model doesn't).
-      const { provider } = await import("../lib/model");
       return Response.json({ stt, sttCloud: provider() !== "ollama", tts: true, ttsEngine: local ? "local" : "server" });
     }),
 
@@ -382,7 +425,8 @@ export default defineChannel({
 
     // Loads Kokoro into this server instance ahead of time (the app calls it when it opens), so
     // Flamingo's first line doesn't wait for the model.
-    GET("/eve/v1/flamingo/tts-warm", async () => {
+    GET("/eve/v1/flamingo/tts-warm", async (request) => {
+      if (!kokoroHere()) return (await fromPc(request, "/eve/v1/flamingo/tts-warm")) ?? NO_VOICE();
       if (await localVoiceServer()) return Response.json({ ok: true, engine: "local" });
       try {
         await loadKokoro();
@@ -405,6 +449,7 @@ export default defineChannel({
       if (!parts.length) return new Response("No text", { status: 400 });
       const { voice, speed } = voiceOptions(body);
       const format = formatOf(body);
+      if (!kokoroHere()) return (await fromPc(request, "/eve/v1/flamingo/tts-stream", { parts, voice, speed, format })) ?? NO_VOICE();
       const stop = new AbortController();
       request.signal?.addEventListener("abort", () => stop.abort(), { once: true });
       const stream = new ReadableStream<Uint8Array>({
@@ -439,6 +484,7 @@ export default defineChannel({
       const text = typeof body.text === "string" ? body.text.trim().slice(0, 600) : "";
       if (!text) return new Response("No text", { status: 400 });
       const { voice, speed } = voiceOptions(body);
+      if (!kokoroHere()) return (await fromPc(request, "/eve/v1/flamingo/tts", { text, voice, speed, format: formatOf(body) })) ?? NO_VOICE();
       try {
         const clip = await speechClip(text, voice, speed, speaks(request), formatOf(body), 0, request.signal);
         return new Response(clip, { headers: { "content-type": audioType(clip), "cache-control": "no-store" } });
