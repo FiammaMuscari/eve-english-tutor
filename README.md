@@ -69,7 +69,7 @@ the free plan's processing time. Flamingo was rebuilt so it can't happen again, 
 - **Kokoro never runs on Vercel.** A lock in the code refuses it there
   ([`agent/lib/tts.ts`](agent/lib/tts.ts)). Vercel forwards each voice request to the author's PC,
   where the GPU makes a sentence in about 0.3 s ([`agent/channels/flamingo.ts`](agent/channels/flamingo.ts)).
-  If the PC doesn't answer within 4 s, the app speaks with the device voice, so a reply is never
+  If the PC doesn't answer within 8 s, the app speaks with the device voice, so a reply is never
   left silent.
 - **Progress moved to Supabase** (free Postgres): one row per visitor and per Google account, with
   safe concurrent saves ([`agent/lib/supabase.ts`](agent/lib/supabase.ts)). All 617 earlier

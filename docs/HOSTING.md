@@ -11,7 +11,7 @@ Celular ── Vercel (app + cerebro: eve) ── Gemini → Groq
   Generar la voz en la CPU de Vercel fue el 99,5 % del consumo que pausó la cuenta en diciembre de
   2026. Ahora Vercel solo espera respuestas (Gemini, Supabase, la PC), y esa espera casi no cuenta.
 - **La voz:** Vercel pasa cada pedido de voz a la PC (`FLAMINGO_VOICE_FROM`). La GPU hace una
-  respuesta en ~0,3 s y viaja en MP3 (~15 kB). Si la PC está apagada o tarda más de 4 s, habla la
+  respuesta en ~0,3 s y viaja en MP3 (~15 kB). Si la PC está apagada o tarda más de 8 s, habla la
   voz del dispositivo y la conversación sigue.
 - **El progreso:** Supabase (`FLAMINGO_STORAGE=supabase`), compartido por Vercel y la PC. El Blob de
   Vercel ya no se usa.

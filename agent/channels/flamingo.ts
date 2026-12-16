@@ -33,9 +33,9 @@ import { fairQueue } from "../lib/voice-queue";
 const whisperUrl = () => process.env.WHISPER_URL ?? "http://localhost:8000";
 const kokoroUrl = () => process.env.KOKORO_URL ?? "http://localhost:8000";
 
-async function reachable(url: string) {
+async function reachable(url: string, timeoutMs = 800) {
   try {
-    const res = await fetch(url, { signal: AbortSignal.timeout(800) });
+    const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs) });
     return res.status < 500;
   } catch {
     return false;
@@ -66,7 +66,7 @@ async function fromPc(request: Request, path: string, body?: unknown): Promise<R
   const base = voiceFrom();
   if (!base) return null;
   const wait = new AbortController();
-  const timer = setTimeout(() => wait.abort(), 4_000); // until the answer starts
+  const timer = setTimeout(() => wait.abort(), 8_000); // until the answer starts: ~1 s warm, 3-5 s after a quiet spell
   request.signal?.addEventListener("abort", () => wait.abort(), { once: true });
   try {
     const res = await fetch(`${base}${path}`, {
@@ -76,12 +76,17 @@ async function fromPc(request: Request, path: string, body?: unknown): Promise<R
       signal: wait.signal,
     });
     clearTimeout(timer);
-    if (!res.ok || !res.body) return null;
+    if (!res.ok || !res.body) {
+      console.warn(`[flamingo] voice PC answered ${res.status} for ${path}`);
+      return null;
+    }
     return new Response(res.body, {
       headers: { "content-type": res.headers.get("content-type") ?? "application/octet-stream", "cache-control": "no-store" },
     });
-  } catch {
+  } catch (error) {
     clearTimeout(timer);
+    const cause = (error as { cause?: unknown })?.cause;
+    console.warn(`[flamingo] voice PC unreachable for ${path}: ${String(error)}${cause ? ` (cause: ${String((cause as Error).message ?? cause)})` : ""}`);
     return null;
   }
 }
@@ -342,7 +347,9 @@ export default defineChannel({
       if (!kokoroHere()) {
         // On Vercel: the natural voice only while the PC answers; otherwise the device's voice.
         const pc = voiceFrom();
-        const up = pc ? await reachable(`${pc}/eve/v1/health`) : false;
+        // The PC answers through Tailscale Funnel in ~1 s, but 2-3 s after a quiet spell: 800 ms
+        // used to call it down and leave the device's voice for the whole session.
+        const up = pc ? await reachable(`${pc}/eve/v1/health`, 5_000) : false;
         return Response.json({ stt: false, sttCloud: provider() !== "ollama", tts: up, ttsEngine: "local" });
       }
       const [stt, local] = await Promise.all([reachable(`${whisperUrl()}/health`), localVoiceServer()]);

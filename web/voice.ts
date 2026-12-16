@@ -873,7 +873,7 @@ async function* serverClips(parts: string[], sound: Sound, signal: AbortSignal, 
 }
 
 /** How long the first clip of a reply may take before the device's voice speaks instead. */
-const FIRST_CLIP_MS = 4_000;
+const FIRST_CLIP_MS = 9_000; // the PC answers through Vercel in ~1 s, or 3-5 s after a quiet spell
 
 /** Loads Kokoro on the server while the learner picks a topic. */
 export function warmUpVoice() {
