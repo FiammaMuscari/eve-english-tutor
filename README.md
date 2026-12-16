@@ -50,16 +50,38 @@ Built for the [eve Builder Challenge](https://eve.dev/challenge).
 
 | | Deployed (the link) | On your computer |
 |---|---|---|
-| 🧠 **Brain** | Gemini free tier (`gemini-3.5-flash-lite`; when a model is busy it moves to the next free Gemini model and skips busy ones for a minute) | Gemini, or Ollama `qwen3:8b` on your GPU |
+| 🧠 **Brain** | Gemini free tier (`gemini-3.5-flash-lite`; when a model is busy it moves to the next free Gemini model and skips busy ones for a minute); with a free Groq key, Groq's Llama models as a backup | Gemini, or Ollama `qwen3:8b` on your GPU |
 | 👂 **Speech → text** | The browser's speech recognition (Chrome, Edge, Safari). In pronunciation practice on phones, the model itself listens to the short recording: it hears a learner's accent far better | Whisper `large-v3-turbo`, which also scores each word |
-| 🗣️ **Text → speech** | Kokoro, a studio-like voice. Fixed lines (every practice phrase) are **recorded ahead of time** and play at once; replies are generated on the server (`kokoro-js`) and streamed sentence by sentence. The device voice is only a fallback. For learners of Spanish, the same model speaks Spanish ([how](agent/lib/spanish-sounds.ts)) | Kokoro on the local voice server |
-| 💾 **Progress** | JSON files on the host, one per visitor (a private Vercel Blob store when deployed on Vercel) | JSON files in `.data/` |
+| 🗣️ **Text → speech** | Kokoro, a studio-like voice. Fixed lines (every practice phrase) are **recorded ahead of time** and play at once. Replies are made by Kokoro on the author's PC (GPU) and streamed sentence by sentence as small MP3s; **Kokoro never runs on Vercel**. When the PC is off, the device voice speaks instead. For learners of Spanish, the same model speaks Spanish ([how](agent/lib/spanish-sounds.ts)) | Kokoro on the local voice server |
+| 💾 **Progress** | One JSON document per visitor in a free Supabase Postgres table | JSON files in `.data/`, or the same Supabase table |
 | 📱 **App** | Installable PWA, opens offline | Same |
-| 🚀 **Hosting and CI** | eve self-hosted on the author's PC, public through Tailscale Funnel ([why and how](docs/SELF-HOSTING.md)); GitHub Actions runs the tests | `npm run dev` |
+| 🚀 **Hosting and CI** | The app and the eve agent on Vercel's free plan; the voice from the author's PC through Tailscale Funnel ([how](docs/HOSTING.md)); GitHub Actions runs the tests | `npm run dev` |
 
 `FLAMINGO_MODEL_PROVIDER` picks the brain (`gemini`, `ollama` or `gateway`); see
 [`.env.example`](.env.example). eve's default `web_search` tool is off: Google's search grounding
 isn't part of the Gemini free tier, and a tutor doesn't need the web.
+
+## 🔧 What changed recently (December 2026)
+
+Flamingo's first Vercel account was paused: making the voice with Kokoro on Vercel's CPU used up
+the free plan's processing time. Flamingo was rebuilt so it can't happen again, still for free:
+
+- **Kokoro never runs on Vercel.** A lock in the code refuses it there
+  ([`agent/lib/tts.ts`](agent/lib/tts.ts)). Vercel forwards each voice request to the author's PC,
+  where the GPU makes a sentence in about 0.3 s ([`agent/channels/flamingo.ts`](agent/channels/flamingo.ts)).
+  If the PC doesn't answer within 4 s, the app speaks with the device voice, so a reply is never
+  left silent.
+- **Progress moved to Supabase** (free Postgres): one row per visitor and per Google account, with
+  safe concurrent saves ([`agent/lib/supabase.ts`](agent/lib/supabase.ts)). All 617 earlier
+  progress files and the 8 Google accounts were copied over and checked one by one
+  ([`scripts/to-supabase.mjs`](scripts/to-supabase.mjs)).
+- **Smaller voice clips**: MP3 at 40 kbps instead of WAV, about 9 times lighter
+  ([`agent/lib/mp3.ts`](agent/lib/mp3.ts)).
+- **A fair voice line**: when several learners talk at once, everyone's first sentence comes
+  before anyone's second one ([`agent/lib/voice-queue.ts`](agent/lib/voice-queue.ts)).
+- **A backup brain, ready to switch on**: with a free Groq key, Groq's Llama models answer when
+  every free Gemini model is busy ([`agent/lib/model.ts`](agent/lib/model.ts)).
+- **Same address**: the app stays at https://eve-english-tutor.vercel.app, now on a new Vercel account.
 
 ## 📱 It's a PWA: install it from the browser
 
@@ -143,7 +165,7 @@ the next time you open it.
 | Sessions and streaming | Durable conversations streamed to the app, with retries when the free model is busy | eve runtime |
 | React client | The app talks to the agent with `useEveAgent` (`eve/react`), served by `eveVite()` | [`web/`](web), [`vite.config.ts`](vite.config.ts) |
 | Evals | Real conversations for every topic, run by hand from CI | [`evals/`](evals) |
-| Deploy | `eve build` + `eve start` on the author's PC (self-hosting); `eve deploy` to Vercel still works | [`docs/SELF-HOSTING.md`](docs/SELF-HOSTING.md) |
+| Deploy | `eve deploy` to Vercel; the same agent also runs with `eve build` + `eve start` on the PC that makes the voice | [`docs/HOSTING.md`](docs/HOSTING.md) |
 
 ```mermaid
 flowchart LR
@@ -156,11 +178,15 @@ flowchart LR
     B[eve session] --> I[Instructions +<br/>live notes: level, topic, mistakes]
     I --> G[Gemini free tier<br/>busy? next free model]
     B --> H[Hook after each turn:<br/>mistakes, words, level]
-    H --> S[(Progress<br/>Vercel Blob)]
-    C[flamingo channel] --> S
-    C --> K[Kokoro TTS<br/>streamed clips]
+    C[flamingo channel]
+  end
+  H --> S[(Progress<br/>Supabase)]
+  C --> S
+  subgraph Author's PC, through Tailscale Funnel
+    K[Kokoro on the GPU<br/>MP3 clips, fair line]
   end
   A -->|progress, phrases, voice| C
+  C -->|voice requests| K
   K --> V
 ```
 
@@ -251,28 +277,30 @@ from Kokoro inside the agent, and your speech from the browser.
 ## Deploy
 
 <details>
-<summary><b>One command with eve deploy, plus a private Blob store (open for the steps)</b></summary>
+<summary><b>One command with eve deploy, plus Supabase and the voice PC (open for the steps)</b></summary>
 
 ```powershell
 npx eve deploy --non-interactive --yes
 ```
 
-On the Vercel project:
+On the Vercel project, add these environment variables, then deploy again:
 
-1. Add `GOOGLE_GENERATIVE_AI_API_KEY` to its environment variables.
-2. Connect a **private Blob store** so progress is durable and shared between server instances
-   (without it, progress lives in each instance's `/tmp` and gets lost):
-   ```powershell
-   npx vercel blob create-store flamingo-progress --access private --region iad1 --yes
-   ```
-   Then deploy again.
+| Variable | For |
+|---|---|
+| `GOOGLE_GENERATIVE_AI_API_KEY` | The brain (secret) |
+| `FLAMINGO_STORAGE=supabase`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY` | Progress (the key is secret) |
+| `GOOGLE_CLIENT_ID` | Optional Google sign-in |
+| `GROQ_API_KEY` | Optional backup brain (secret) |
+| `FLAMINGO_VOICE_FROM` | The public address of the PC that makes the voice. Without it the device voice speaks |
+
+The Supabase table, the PC side and the full list are in [docs/HOSTING.md](docs/HOSTING.md).
 
 </details>
 
 ## Tests and CI/CD
 
 <details>
-<summary><b>Unit, browser, live and eval tests; deploys on every push to main (open for the details)</b></summary>
+<summary><b>Unit, browser, live and eval tests on every push (open for the details)</b></summary>
 
 ```powershell
 npm test                 # unit and regression tests (Vitest, no model needed, < 1 s)
@@ -287,28 +315,19 @@ npm run eval             # eve evals: real conversations against the model
 - **Browser tests** ([`e2e/`](e2e)): every screen in six device profiles, light and dark: nothing
   hidden or overlapping, popups that move nothing, practice with a fake mic. The API is mocked.
 - **Live checks** ([`e2e/live.spec.ts`](e2e/live.spec.ts)): the deployed server, its voice and the app.
-- **Evals** ([`evals/`](evals)): real conversations with the model, checked every night.
+- **Evals** ([`evals/`](evals)): real conversations with the model, started by hand.
 
-The pipeline ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)):
+The pipeline ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) only tests: it never
+touches the live app, so it never spends its free processing time.
 
 ```mermaid
 flowchart LR
   P[push / pull request] --> C[typecheck, unit tests,<br/>web + agent builds]
   P --> B[browser tests<br/>Chrome+Android · Firefox · Safari+iPhone+iPad]
-  C --> D{main?}
-  B --> D
-  D -->|yes| E[eve deploy to Vercel]
-  E --> L[live checks in every browser]
-  N[every night] --> L
-  N --> V[eve evals with the real model]
+  M[started by hand] --> V[eve evals with the real model]
 ```
 
-Repository secrets it uses (each step skips with a warning while its secret is missing):
-
-| Secret | For |
-|---|---|
-| `VERCEL_TOKEN` | Deploying from CI ([create one](https://vercel.com/account/tokens)). Optional variable `VERCEL_TEAM` if the project is in a team. |
-| `GOOGLE_GENERATIVE_AI_API_KEY` | The nightly evals |
+The evals use the `GOOGLE_GENERATIVE_AI_API_KEY` repository secret and skip without it.
 
 </details>
 
@@ -335,8 +354,8 @@ docs/          the research behind the design, plan and prompts
 
 - **Every visitor has their own progress.** The app gives each device a random id (no sign-in),
   and the server keeps one progress per id: nobody sees or changes anyone else's.
-- **It stays in your own storage**: a private Blob store on your Vercel project, or a file on
-  your computer. That includes what Flamingo learns about you (your job and interests).
+- **It stays in your own storage**: a private Supabase table that only the server can read, or a
+  file on your computer. That includes what Flamingo learns about you (your job and interests).
 - **Conversations go to the model provider you choose** (Gemini, or Ollama on your machine). In
   pronunciation practice on a phone, so does the short recording of the phrase; it isn't kept.
 - **No analytics, no ads.** For something current to talk about, the server reads Wikipedia's
