@@ -22,3 +22,5 @@ playwright-report
 
 .env*
 .wrangler
+
+.vercel
